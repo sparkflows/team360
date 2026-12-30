@@ -1,0 +1,243 @@
+.project-detail-container {
+  padding: 24px 32px;
+  font-family: 'Inter', sans-serif;
+  background-color: #f8fafc;
+  min-height: 100vh;
+}
+
+.header-breadcrumb {
+  display: flex;
+  justify-content: space-between;
+  font-size: 13px;
+  color: #64748b;
+  margin-bottom: 24px;
+  
+  .badge.proj {
+    background: #eef2ff;
+    color: #4f46e5;
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  
+  .current-section {
+    color: #0f172a;
+    font-weight: 500;
+  }
+  
+  .sync-info {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    
+    .dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      &.red { background: #ef4444; }
+    }
+  }
+}
+
+.project-header {
+  background: white;
+  border-radius: 12px;
+  border: 1px solid #e2e8f0;
+  padding: 24px 24px 0 24px;
+  margin-bottom: 24px;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+
+  .title-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    margin-bottom: 12px;
+    
+    h1 {
+      font-size: 24px;
+      color: #0f172a;
+      margin: 0;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      
+      .badge.critical {
+        background: #4f46e5;
+        color: white;
+        font-size: 11px;
+        padding: 4px 8px;
+        border-radius: 4px;
+      }
+    }
+    
+    .actions {
+      display: flex;
+      gap: 12px;
+      
+      .btn-secondary {
+        background: white;
+        border: 1px solid #e2e8f0;
+        padding: 8px 16px;
+        border-radius: 6px;
+        font-weight: 500;
+        color: #334155;
+      }
+      .btn-icon {
+        background: white;
+        border: 1px solid #e2e8f0;
+        padding: 8px;
+        border-radius: 6px;
+      }
+    }
+  }
+  
+  .status-banner {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 4px 12px;
+    border-radius: 16px;
+    font-size: 12px;
+    font-weight: 600;
+    margin-bottom: 12px;
+    
+    &.blocker {
+      background: #fee2e2;
+      color: #b91c1c;
+      .dot { background: #ef4444; width: 6px; height: 6px; border-radius: 50%; }
+    }
+  }
+  
+  .description {
+    color: #475569;
+    font-size: 14px;
+    margin: 0 0 24px 0;
+    max-width: 800px;
+  }
+  
+  .top-metrics {
+    display: flex;
+    gap: 24px;
+    background: #f8fafc;
+    padding: 16px;
+    border-radius: 8px;
+    margin-bottom: 24px;
+    
+    .metric {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex: 1;
+      
+      i { font-size: 20px; color: #64748b; }
+      .avatar { 
+        width: 32px; height: 32px; border-radius: 50%; 
+        background: #1e293b; color: white; display: flex; 
+        align-items: center; justify-content: center; font-size: 12px; font-weight: 600; 
+      }
+      
+      label {
+        display: block;
+        font-size: 11px;
+        font-weight: 600;
+        color: #64748b;
+        margin-bottom: 2px;
+      }
+      div > div {
+        font-size: 13px;
+        font-weight: 600;
+        color: #0f172a;
+      }
+      
+      &.warning {
+        i { color: #ef4444; }
+        .red-text { color: #ef4444; }
+      }
+    }
+  }
+
+  .tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 4px;
+    border-bottom: 1px solid #e2e8f0;
+    
+    .tab {
+      padding: 12px 10px;
+      white-space: nowrap;
+      color: #64748b;
+      font-weight: 500;
+      font-size: 13px;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      border-bottom: 2px solid transparent;
+      margin-bottom: -1px;
+      text-decoration: none;
+      
+      .count {
+        background: #e2e8f0;
+        padding: 2px 6px;
+        border-radius: 12px;
+        font-size: 11px;
+      }
+      .badge.mini {
+        background: #f1f5f9;
+        font-size: 10px;
+        padding: 2px 4px;
+        border-radius: 4px;
+        &.blue { background: #e0f2fe; color: #0284c7; }
+        &.red { background: #fee2e2; color: #ef4444; }
+      }
+      
+      &.active {
+        color: #4f46e5;
+        border-bottom-color: #4f46e5;
+        .count { background: #e0e7ff; color: #4f46e5; }
+      }
+    }
+  }
+}
+
+.content-area {
+  padding-bottom: 24px;
+}
+
+/* ---- Real-data additions ---- */
+.crumb-link { color: inherit; text-decoration: none; &:hover { color: #4f46e5; } }
+
+.state-panel {
+  margin: 64px auto; max-width: 480px; text-align: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 40px 32px;
+  i { font-size: 32px; color: #94a3b8; }
+  h2 { font-size: 18px; color: #0f172a; margin: 12px 0 6px; }
+  p { font-size: 13px; color: #64748b; margin: 0 0 20px; line-height: 1.5; }
+  &.error i { color: #dc2626; }
+}
+
+.btn, .project-header .title-row .actions .btn {
+  display: inline-flex; align-items: center; gap: 8px; cursor: pointer; text-decoration: none; font-size: 13px;
+  &:disabled { opacity: 0.6; cursor: default; }
+}
+.btn-primary-solid { background: #4338ca; color: #fff; border: none; padding: 8px 16px; border-radius: 6px; font-weight: 600; }
+.state-panel .btn-secondary { background: #fff; border: 1px solid #e2e8f0; padding: 8px 16px; border-radius: 6px; color: #334155; font-weight: 500; }
+
+.project-header {
+  .status-banner {
+    .dot { width: 6px; height: 6px; border-radius: 50%; }
+    &.draft { background: #fef3c7; color: #92400e; .dot { background: #f59e0b; } }
+    &.not-started, &.unscheduled { background: #f1f5f9; color: #475569; .dot { background: #94a3b8; } }
+    &.in-progress { background: #e0e7ff; color: #3730a3; .dot { background: #4f46e5; } }
+    &.past-due { background: #fee2e2; color: #b91c1c; .dot { background: #ef4444; } }
+  }
+  .description.muted { color: #94a3b8; font-style: italic; }
+  .alert-inline {
+    display: flex; align-items: center; gap: 8px; margin-bottom: 12px; padding: 8px 12px; border-radius: 6px;
+    background: #fef2f2; border: 1px solid #fecaca; color: #b91c1c; font-size: 13px;
+    .close { margin-left: auto; cursor: pointer; }
+  }
+}

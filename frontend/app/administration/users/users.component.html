@@ -1,0 +1,83 @@
+<div class="px-6 py-4">
+  <div class="flex justify-between items-center mb-6">
+    <div>
+      <h1 class="text-2xl font-bold m-0 text-slate-800">Users</h1>
+      <p class="text-slate-500 m-0">People who can sign in, their team, holiday region and roles.</p>
+    </div>
+    <div class="flex gap-2">
+      <p-button label="Bulk invite" icon="pi pi-users" severity="secondary" [outlined]="true" (onClick)="bulkVisible = true" [disabled]="!access.canEdit()" pTooltip="Invite many people from a CSV"></p-button>
+      <p-button label="Invite user" icon="pi pi-send" severity="secondary" [outlined]="true" (onClick)="inviteVisible = true" [disabled]="!access.canEdit()" pTooltip="Send a link; they set their own password"></p-button>
+      <p-button label="Add User" icon="pi pi-user-plus" (onClick)="openDrawer('create')" [disabled]="!access.canEdit()" pTooltip="Create the account now with a password you choose"></p-button>
+    </div>
+  </div>
+
+  <div class="card p-4 border border-slate-200 rounded-lg bg-white relative">
+    <div class="flex justify-end mb-4">
+      <span class="p-input-icon-left w-full sm:w-auto">
+          <i class="pi pi-search"></i>
+          <input pInputText type="text" placeholder="Search by name, email..." class="w-full sm:w-64" (input)="onSearch($any($event.target).value)" />
+      </span>
+    </div>
+
+    <table class="w-full text-left border-collapse">
+        <thead class="bg-white">
+            <tr>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Name</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Email</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Department</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Team / Area</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Role</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200 text-center">Status</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200">Last Active</th>
+              <th class="p-3 pb-2 text-[10px] font-bold tracking-widest uppercase text-slate-400 border-b border-slate-200 text-right">Actions</th>
+            </tr>
+        </thead>
+        <tbody class="text-xs">
+            <tr *ngFor="let user of usersService.users()" class="border-b border-slate-100 hover:bg-slate-50 cursor-pointer transition-colors" (click)="access.canEdit() && openDrawer('edit', user)">
+              <td class="p-3 font-medium text-slate-800">{{user.firstName}} {{user.lastName}}</td>
+              <td class="p-3 text-slate-500">{{user.email}}</td>
+              <td class="p-3">{{user.department}}</td>
+              <td class="p-3">{{user.team}}@if (user.region) { <div class="text-[10px] text-slate-400"><i class="pi pi-map-marker text-[9px]"></i> {{ user.region }}</div> }</td>
+              <td class="p-3">
+                @for (r of user.roles ?? []; track r.id) {
+                  <span class="inline-block mr-1 mb-0.5 px-2 py-0.5 rounded text-[10px] font-bold" [class]="isAdminRole(r) ? 'bg-amber-50 text-amber-800 border border-amber-200' : 'bg-indigo-50 text-indigo-700'" [title]="isAdminRole(r) ? 'Can change Administration settings' : ''">{{ r.name }}@if (isAdminRole(r)) { <i class="pi pi-shield text-[8px]"></i> }</span>
+                } @empty { <span class="text-slate-400">No role</span> }
+              </td>
+              <td class="p-3 text-center" (click)="$event.stopPropagation(); toggleStatus(user)">
+                <span class="px-2 py-1 rounded text-[10px] font-bold tracking-wider cursor-pointer shadow-sm uppercase border"
+                      [ngClass]="{'bg-green-50 text-green-700 border-green-200 hover:bg-red-50 hover:text-red-700 hover:border-red-200 transition-colors': user.status === 'Active', 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-green-50 hover:text-green-700 hover:border-green-200 transition-colors': user.status === 'Inactive' || !user.status}">
+                  {{user.status || 'Active'}}
+                </span>
+              </td>
+              <td class="p-3 text-slate-500" [title]="user.lastActive ? (user.lastActive | date:'medium') : ''">{{ ago(user.lastActive) }}</td>
+              <td class="p-3">
+                <div class="flex items-center gap-1 justify-end">
+                    <p-button icon="pi pi-pencil" [rounded]="true" [text]="true" severity="secondary" size="small" (onClick)="$event.stopPropagation(); openDrawer('edit', user)" pTooltip="Edit User" [disabled]="!access.canEdit()"></p-button>
+                    <p-button icon="pi pi-trash" [rounded]="true" [text]="true" severity="danger" size="small" (onClick)="$event.stopPropagation(); deleteUser(user)" pTooltip="Delete User" [disabled]="!access.canEdit()"></p-button>
+                </div>
+              </td>
+            </tr>
+            <tr *ngIf="usersService.users().length === 0">
+              <td colspan="8" class="p-8 text-center text-slate-400 font-semibold text-sm">No users found. Try adjusting your search term or add a new user.</td>
+            </tr>
+        </tbody>
+    </table>
+    
+    <!-- Custom Paginator Footer to mimic p-table -->
+    <div class="p-3 border-t border-slate-100 flex justify-between items-center text-xs text-slate-500 bg-slate-50/50 rounded-b-lg mt-4">
+        <span>Showing {{ page * pageSize + (usersService.users().length ? 1 : 0) }}–{{ page * pageSize + usersService.users().length }} of {{usersService.totalElements()}}</span>
+        <div class="flex gap-2 items-center">
+           <button (click)="goPage(page - 1)" [disabled]="page === 0" class="px-2 py-1 border border-slate-200 rounded bg-white hover:bg-slate-50 hover:text-primary transition-colors disabled:opacity-50"><i class="pi pi-angle-left"></i></button>
+           <span class="px-2 font-bold">Page {{ page + 1 }} of {{ pages() }}</span>
+           <button (click)="goPage(page + 1)" [disabled]="page + 1 >= pages()" class="px-2 py-1 border border-slate-200 rounded bg-white hover:bg-slate-50 hover:text-primary transition-colors disabled:opacity-50"><i class="pi pi-angle-right"></i></button>
+        </div>
+    </div>
+  </div>
+
+  <app-invitations-list></app-invitations-list>
+  <app-invite-dialog [(visible)]="inviteVisible" (created)="onInvited()"></app-invite-dialog>
+  <app-bulk-invite-dialog [(visible)]="bulkVisible" (created)="onInvited()"></app-bulk-invite-dialog>
+
+  <app-user-form-drawer [(visible)]="drawerVisible" [mode]="drawerMode" [user]="selectedUser" (reload)="reload()"></app-user-form-drawer>
+  <p-toast></p-toast>
+</div>

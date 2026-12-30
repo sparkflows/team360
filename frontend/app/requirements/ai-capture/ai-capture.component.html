@@ -1,0 +1,186 @@
+<div class="ai">
+  <div class="crumbs"><a routerLink="/requirements">Requirements</a> / <strong>AI capture</strong></div>
+
+  <div class="head">
+    <div>
+      <h1><i class="pi pi-sparkles"></i> AI requirement capture</h1>
+      <p class="sub">Paste meeting notes, an email thread or a transcript. Claude proposes draft requirements with acceptance criteria;
+        you review and edit them, and only the ones you tick are created.</p>
+    </div>
+    <button class="btn ghost" type="button" (click)="startOver()" *ngIf="drafts().length || text().trim()"><i class="pi pi-refresh"></i> Start over</button>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+
+  <ng-container *ngIf="!loading()">
+    <div class="banner warn" *ngIf="statusError()">
+      <i class="pi pi-exclamation-triangle"></i>
+      <div>Could not reach the backend, so AI capture isn't available right now.</div>
+    </div>
+    <div class="banner warn" *ngIf="status() && !status()!.configured">
+      <i class="pi pi-key"></i>
+      <div><strong>AI capture isn't set up yet.</strong> Add a Claude provider in
+        <a routerLink="/administration/ai-providers">Administration → AI Providers</a> (or set <code>ANTHROPIC_API_KEY</code> for the backend).
+        You can still review drafts already on this page.</div>
+    </div>
+
+    <div class="layout">
+      <!-- Source -->
+      <section class="panel source">
+        <h3><span class="step">1</span> Notes</h3>
+        <label class="field">
+          <span>Project <span class="req">*</span></span>
+          <select [ngModel]="projectId()" (ngModelChange)="setProject($event)" name="project">
+            <option [ngValue]="null" disabled>{{ projects().length ? 'Select a project' : 'No projects yet' }}</option>
+            <option *ngFor="let p of projects()" [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option>
+          </select>
+          <small class="hint" *ngIf="!projects().length"><a routerLink="/projects/create">Create a project</a> first.</small>
+          <small class="hint" *ngIf="projectId()">Its existing requirements are sent along so duplicates can be flagged.</small>
+        </label>
+
+        <label class="field">
+          <span>Notes, email or transcript <span class="req">*</span></span>
+          <textarea class="notes" rows="16" [ngModel]="text()" (ngModelChange)="setText($event)" name="notes" spellcheck="false"
+                    placeholder="e.g.&#10;Marcus (Apex): We need the ingest pipeline to sustain 250k transactions/sec by Nov 15, with no data loss even if an AZ goes down.&#10;Sarah: Malformed messages must go to a dead-letter queue, not crash the consumer, and SecOps should get a webhook within 2 seconds."></textarea>
+          <span class="count" [class.red]="text().length > MAX_TEXT">
+            <span *ngIf="fileNote()">{{ fileNote() }} · </span>{{ text().length | number }} / {{ MAX_TEXT | number }} characters
+          </span>
+        </label>
+
+        <div class="source-actions">
+          <label class="btn ghost file">
+            <i class="pi pi-file"></i> Load a text file
+            <input type="file" accept=".txt,.md,.vtt,.srt,.csv,.log,text/plain,text/markdown" (change)="loadFile($event)" />
+          </label>
+          <span class="spacer"></span>
+          <button class="btn primary" type="button" (click)="extract()" [disabled]="!canExtract()">
+            <i class="pi" [ngClass]="extracting() ? 'pi-spin pi-spinner' : 'pi-bolt'"></i>
+            {{ extracting() ? 'Extracting… ' + elapsed() + 's' : 'Extract requirements' }}
+          </button>
+        </div>
+        <p class="hint" *ngIf="extracting()">This usually takes 20–90 seconds depending on the length of the notes.</p>
+        <p class="hint" *ngIf="!extracting() && status()?.configured && !projectId()">Choose a project to extract.</p>
+        <div class="alert" *ngIf="extractError()"><i class="pi pi-exclamation-circle"></i> {{ extractError() }}</div>
+
+        <p class="privacy"><i class="pi pi-info-circle"></i> The notes are sent from the backend to Anthropic's API
+          <span *ngIf="status()?.model">({{ status()!.model }})</span> to extract requirements. Nothing is saved until you create drafts.
+          Remove anything that shouldn't leave the company first.</p>
+      </section>
+
+      <!-- Drafts -->
+      <section class="drafts">
+        <div class="panel created" *ngIf="created().length">
+          <h3><i class="pi pi-check-circle"></i> Created {{ created().length }} requirement{{ created().length === 1 ? '' : 's' }}</h3>
+          <ul>
+            <li *ngFor="let r of created()"><a [routerLink]="['/requirements', r.code]">{{ r.code }}</a> {{ r.title }} <span class="tag">{{ r.status }}</span></li>
+          </ul>
+          <a class="hint" [routerLink]="['/requirements']" [queryParams]="{ project: projectCode() }">See them in the requirements list →</a>
+        </div>
+
+        <div class="panel drafts-head" *ngIf="drafts().length || lastRun()">
+          <div>
+            <h3><span class="step">2</span> Review drafts <span class="n">{{ drafts().length }}</span></h3>
+            <p class="muted" *ngIf="lastRun() as r">
+              {{ r.count }} found in {{ (r.tookMs / 1000) | number:'1.0-0' }}s · {{ r.model }} · {{ r.inputTokens | number }} in / {{ r.outputTokens | number }} out tokens
+            </p>
+          </div>
+          <div class="bulk" *ngIf="drafts().length">
+            <button class="link" type="button" (click)="setAll(true)">Tick all</button>
+            <button class="link" type="button" (click)="setAll(false)">Untick all</button>
+          </div>
+        </div>
+
+        <div class="state" *ngIf="!drafts().length && !created().length && !extracting()">
+          <ng-container *ngIf="lastRun(); else idle">No requirements found in these notes. Try longer or more specific notes,
+            or <button class="link" type="button" (click)="addBlank()">write one by hand</button>.</ng-container>
+          <ng-template #idle><i class="pi pi-sparkles big"></i><br />Drafts appear here after you extract.</ng-template>
+        </div>
+
+        <article class="draft" *ngFor="let d of drafts(); trackBy: trackKey; let i = index"
+                 [class.off]="!d.include" [class.bad]="showProblems() && d.include && problemOf(d)">
+          <header>
+            <label class="tick"><input type="checkbox" [(ngModel)]="d.include" (ngModelChange)="touch()" [name]="'inc' + d.key" /> Create</label>
+            <span class="num">#{{ i + 1 }}</span>
+            <span class="dup" *ngIf="d.duplicateOf">
+              <i class="pi pi-clone"></i> May duplicate <a [routerLink]="['/requirements', d.duplicateOf]" target="_blank">{{ d.duplicateOf }}</a>
+              <span *ngIf="d.duplicateTitle">“{{ d.duplicateTitle }}”</span>
+            </span>
+            <span class="spacer"></span>
+            <button class="icon" type="button" title="Discard this draft" (click)="remove(d)"><i class="pi pi-trash"></i></button>
+          </header>
+
+          <div class="problem" *ngIf="showProblems() && d.include && problemOf(d) as p"><i class="pi pi-exclamation-circle"></i> {{ p }}</div>
+
+          <label class="field">
+            <span>Title <span class="req">*</span></span>
+            <input type="text" maxlength="200" [(ngModel)]="d.title" (ngModelChange)="touch()" [name]="'t' + d.key" />
+          </label>
+
+          <div class="row3">
+            <div class="field">
+              <span>Priority</span>
+              <div class="segmented">
+                <button type="button" *ngFor="let p of priorities" [class.on]="d.priority === p.value" [ngClass]="'p-' + p.value"
+                        [title]="p.hint" (click)="setPriority(d, p.value)">{{ p.value }}</button>
+              </div>
+            </div>
+            <label class="field">
+              <span>Requested by</span>
+              <input type="text" maxlength="200" [(ngModel)]="d.source" (ngModelChange)="touch()" [name]="'s' + d.key" placeholder="Person, team or customer" />
+            </label>
+            <label class="field">
+              <span>Target date</span>
+              <input type="date" [(ngModel)]="d.targetDate" (ngModelChange)="touch()" [name]="'d' + d.key" />
+            </label>
+          </div>
+
+          <label class="field">
+            <span>Description</span>
+            <textarea rows="3" [(ngModel)]="d.description" (ngModelChange)="touch()" [name]="'desc' + d.key"></textarea>
+          </label>
+
+          <div class="field">
+            <span>Acceptance criteria <span class="n">{{ d.acceptanceCriteria.length }}</span></span>
+            <div class="crit" *ngFor="let c of d.acceptanceCriteria; let j = index; trackBy: trackIndex">
+              <span class="cnum">{{ j + 1 }}</span>
+              <input type="text" maxlength="500" [(ngModel)]="d.acceptanceCriteria[j]" (ngModelChange)="touch()" [name]="'c' + d.key + '_' + j" />
+              <button class="icon" type="button" title="Remove" (click)="removeCriterion(d, j)"><i class="pi pi-times"></i></button>
+            </div>
+            <button class="link" type="button" (click)="addCriterion(d)"><i class="pi pi-plus"></i> Add criterion</button>
+          </div>
+
+          <blockquote class="evidence" *ngIf="d.evidence"><i class="pi pi-comment"></i> {{ d.evidence }}</blockquote>
+        </article>
+
+        <button class="link add" type="button" *ngIf="drafts().length" (click)="addBlank()"><i class="pi pi-plus"></i> Add a requirement by hand</button>
+
+        <div class="panel questions" *ngIf="questions().length">
+          <h3><i class="pi pi-question-circle"></i> Open questions <span class="n">{{ questions().length }}</span></h3>
+          <p class="muted">Things the notes left unclear; worth asking before approving.</p>
+          <ul><li *ngFor="let q of questions()">{{ q }}</li></ul>
+        </div>
+
+        <div class="commit" *ngIf="drafts().length">
+          <div class="alert" *ngIf="createError()"><i class="pi pi-exclamation-circle"></i> {{ createError() }}</div>
+          <div class="commit-row">
+            <div class="summary">
+              <strong>{{ included().length }} of {{ drafts().length }}</strong> ticked
+              <span *ngIf="projectName()"> · into {{ projectName() }}</span>
+              <span class="red" *ngIf="showProblems() && problems()"> · {{ problems() }} need{{ problems() === 1 ? 's' : '' }} fixing</span>
+            </div>
+            <label class="as">Create as
+              <select [ngModel]="createStatus()" (ngModelChange)="createStatus.set($event)" name="createStatus">
+                <option value="Draft">Draft</option>
+                <option value="In Review">In Review</option>
+              </select>
+            </label>
+            <button class="btn primary" type="button" (click)="createSelected()" [disabled]="creating() || !included().length">
+              <i class="pi" [ngClass]="creating() ? 'pi-spin pi-spinner' : 'pi-check'"></i>
+              Create {{ included().length }} requirement{{ included().length === 1 ? '' : 's' }}
+            </button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </ng-container>
+</div>

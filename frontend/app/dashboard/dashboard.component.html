@@ -1,0 +1,205 @@
+<div class="bg-slate-50 flex flex-col p-6 pb-32 font-sans text-slate-800 tracking-tight">
+
+  <div class="flex justify-between items-start mb-6 gap-4 flex-wrap">
+    <div>
+      <h1 class="text-[26px] font-bold tracking-tight m-0">{{ greeting() }}</h1>
+      <p class="text-sm text-slate-500 mt-1 mb-0">{{ data() ? F.longDate(data()!.today) : '' }} · what needs attention across projects, people and time.</p>
+    </div>
+    <button (click)="load()" [disabled]="refreshing()" class="px-3 py-2 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+      <i class="pi pi-refresh text-[11px]" [class.pi-spin]="refreshing()"></i> Refresh</button>
+  </div>
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading dashboard…</div>
+  } @else if (error() && !data()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ error() }}</p>
+      <button (click)="load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else if (data(); as d) {
+
+  <!-- Needs your attention -->
+  <div class="mb-6">
+    <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-2">
+      Needs your attention @if (!attentionTotal()) { <span class="text-emerald-600 normal-case tracking-normal"> · <i class="pi pi-check-circle text-[10px]"></i> all clear</span> }
+    </div>
+    <div class="grid gap-3" [style.grid-template-columns]="'repeat(' + attention().length + ', minmax(0, 1fr))'">
+      @for (a of attention(); track a.label) {
+        <a [routerLink]="a.link" [queryParams]="a.query" class="border rounded-xl p-3 shadow-sm transition-colors block" [class]="toneClass(a.tone, a.n)">
+          <div class="text-[10px] font-bold text-slate-500 uppercase tracking-wider"><i class="pi text-[10px] mr-1" [class]="a.icon"></i>{{ a.label }}</div>
+          @if (a.text) {
+            <div class="text-[17px] font-extrabold mt-1" [class.text-amber-700]="a.n" [class.text-emerald-700]="!a.n">{{ a.text }}</div>
+          } @else {
+            <div class="text-2xl font-extrabold mt-0.5" [class.text-slate-300]="!a.n" [class.text-red-700]="a.n && a.tone === 'red'" [class.text-amber-700]="a.n && a.tone === 'amber'">{{ a.n }}</div>
+          }
+        </a>
+      }
+    </div>
+  </div>
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-4 gap-4 mb-6">
+    <a routerLink="/projects" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Active projects</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.projects.length }}</span>
+        @if (atRisk().length) { <span class="text-[12px] font-bold text-red-600">{{ atRisk().length }} need attention</span> }
+        @else if (d.projects.length) { <span class="text-[12px] font-bold text-emerald-600">all on track</span> }</div>
+      <div class="text-[11px] text-slate-500 mt-1">{{ d.draftProjects }} in draft</div>
+    </a>
+    <a routerLink="/work-items" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Open work items</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.work.open }}</span>
+        <span class="text-[12px] text-slate-400 font-bold">{{ hours(d.work.remainingHours) }} {{ auth.seesAllHours() ? 'estimated left' : 'estimated' }}</span></div>
+      <div class="text-[11px] mt-1 flex flex-wrap gap-x-2">
+        <span [class]="d.work.overdue ? 'text-red-600 font-bold' : 'text-slate-500'">{{ d.work.overdue }} overdue</span>
+        <span [class]="d.work.blocked ? 'text-orange-600 font-bold' : 'text-slate-500'">{{ d.work.blocked }} blocked</span>
+        <span [class]="d.work.unassigned ? 'text-amber-700 font-bold' : 'text-slate-500'">{{ d.work.unassigned }} unassigned</span>
+      </div>
+    </a>
+    <a [routerLink]="auth.seesAllHours() ? '/capacity' : '/timesheets/weekly'" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">{{ auth.seesAllHours() ? 'Hours logged this week' : 'Your hours this week' }}</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ hours(d.time.loggedThisWeek) }}</span>
+        <span class="text-[12px] text-slate-400 font-bold">of {{ hours(d.time.capacitySoFar) }} so far</span></div>
+      <div class="mt-1.5 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-indigo-500" [style.width.%]="pct(d.time.loggedThisWeek, d.time.capacitySoFar)"></div></div>
+      <div class="text-[11px] text-slate-500 mt-1">{{ pct(d.time.loggedThisWeek, d.time.capacitySoFar) }}% · {{ hours(d.time.capacityThisWeek) }} {{ auth.seesAllHours() ? 'capacity this week (' + d.time.people + ' people, after days off)' : 'this week, after days off' }}</div>
+    </a>
+    @if (auth.seesAllHours()) {
+    <a routerLink="/timesheets/team-overview" [queryParams]="{ week: F.addDays(d.weekStart, -7) }" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Last week's timesheets</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.time.lastWeekApproved + d.time.lastWeekSubmitted }}</span>
+        <span class="text-[12px] text-slate-400 font-bold">of {{ d.time.lastWeekDue }} in</span></div>
+      <div class="text-[11px] mt-1 flex flex-wrap gap-x-2">
+        <span class="text-emerald-700">{{ d.time.lastWeekApproved }} approved</span>
+        <span class="text-indigo-700">{{ d.time.lastWeekSubmitted }} awaiting</span>
+        <span [class]="d.time.lastWeekMissing ? 'text-red-600 font-bold' : 'text-slate-500'">{{ d.time.lastWeekMissing }} missing</span>
+      </div>
+      <div class="text-[11px] text-slate-400">{{ hours(d.time.loggedLastWeek) }} logged of {{ hours(d.time.capacityLastWeek) }}</div>
+    </a>
+    } @else {
+    <a routerLink="/timesheets/weekly" [queryParams]="{ week: F.addDays(d.weekStart, -7) }" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Your last week</div>
+      <div class="text-3xl font-extrabold">{{ hours(d.time.loggedLastWeek) }}</div>
+      <div class="text-[11px] text-slate-500 mt-1">Timesheet: {{ d.attention.myTimesheetLastWeek }}</div>
+    </a>
+    }
+  </div>
+
+  <div class="flex gap-6 items-start">
+    <!-- LEFT -->
+    <div class="flex-1 min-w-0 flex flex-col gap-6">
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[14px] font-extrabold m-0">Project health</h2>
+          <a routerLink="/projects" class="text-[11px] font-bold text-indigo-600 hover:underline">All projects →</a>
+        </div>
+        @if (d.projects.length) {
+          <table class="w-full text-[12px]">
+            <thead><tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+              <th class="text-left px-4 py-2">Project</th><th class="text-left px-2 py-2 w-40">Work</th>@if (auth.seesBudgets()) { <th class="text-left px-2 py-2 w-40">Budget</th> }<th class="text-left px-4 py-2">Flags</th>
+            </tr></thead>
+            <tbody class="divide-y divide-slate-100">
+              @for (p of d.projects; track p.id) {
+                <tr class="hover:bg-slate-50/60">
+                  <td class="px-4 py-2.5"><a [routerLink]="['/projects', p.id, 'overview']" class="font-bold text-slate-800 hover:text-indigo-600">{{ p.name }}</a>
+                    <div class="text-[10px] text-slate-400">{{ p.code }}{{ p.companyName ? ' · ' + p.companyName : '' }}{{ p.endDate ? ' · ends ' + F.shortDate(p.endDate) : '' }}</div></td>
+                  <td class="px-2 py-2.5">
+                    @if (p.openItems + p.doneItems) {
+                      <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-emerald-500" [style.width.%]="pct(p.doneItems, p.openItems + p.doneItems)"></div></div>
+                      <div class="text-[10px] text-slate-500 mt-1">{{ p.doneItems }}/{{ p.openItems + p.doneItems }} done · {{ hours(p.remainingHours) }} {{ auth.seesAllHours() ? 'left' : 'of open estimates' }}</div>
+                    } @else { <span class="text-[11px] text-slate-400">No work items</span> }
+                  </td>
+                  @if (auth.seesBudgets()) {
+                  <td class="px-2 py-2.5">
+                    @if (budgetPct(p) != null) {
+                      <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full" [class]="budgetPct(p)! > 100 ? 'bg-red-500' : budgetPct(p)! >= 75 ? 'bg-amber-500' : 'bg-indigo-500'" [style.width.%]="budgetPct(p)! > 100 ? 100 : budgetPct(p)"></div></div>
+                      <div class="text-[10px] text-slate-500 mt-1">{{ money(p.spent) }} of {{ money(p.budget!) }} · {{ budgetPct(p) }}%</div>
+                    } @else { <span class="text-[11px] text-slate-400">No budget set</span> }
+                  </td>
+                  }
+                  <td class="px-4 py-2.5">
+                    <div class="flex flex-wrap gap-1">
+                      @for (f of p.flags; track f) { <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="flagClass(f)">{{ f }}{{ f === 'Overdue work' ? ' ' + p.overdueItems : f === 'Blocked work' ? ' ' + p.blockedItems : f === 'Unassigned work' ? ' ' + p.unassignedItems : '' }}</span> }
+                      @empty { <span class="text-[11px] text-emerald-600 font-bold"><i class="pi pi-check text-[9px]"></i> On track</span> }
+                    </div>
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        } @else {
+          <div class="px-4 py-10 text-center text-[12px] text-slate-400">No active projects{{ d.draftProjects ? ' (' + d.draftProjects + ' in draft)' : '' }}.
+            <a routerLink="/projects/create" class="font-bold text-indigo-600 hover:underline">Create a project</a></div>
+        }
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[14px] font-extrabold m-0">Work status</h2>
+          <a routerLink="/work-items" class="text-[11px] font-bold text-indigo-600 hover:underline">Work items →</a>
+        </div>
+        <div class="p-4">
+          @if (workBar().length) {
+            <div class="h-3 rounded-full overflow-hidden flex bg-slate-100">
+              @for (b of workBar(); track b.label) { <div [class]="b.cls" [style.width.%]="b.pct" [title]="b.label + ': ' + b.n"></div> }
+            </div>
+            <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-bold text-slate-600">
+              @for (b of workBar(); track b.label) { <span><span class="inline-block w-2 h-2 rounded-full mr-1" [class]="b.cls"></span>{{ b.label }} {{ b.n }}</span> }
+            </div>
+          } @else { <p class="text-[12px] text-slate-400 m-0">No open work items.</p> }
+          <div class="grid grid-cols-4 gap-3 mt-4 text-[12px]">
+            <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[10px] text-slate-400 font-bold uppercase">Done this week</div><div class="text-lg font-extrabold text-emerald-700">{{ d.work.completedThisWeek }}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[10px] text-slate-400 font-bold uppercase">Created this week</div><div class="text-lg font-extrabold">{{ d.work.createdThisWeek }}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[10px] text-slate-400 font-bold uppercase">Due this week</div><div class="text-lg font-extrabold">{{ d.work.dueThisWeek }}</div></div>
+            <div class="rounded-lg bg-slate-50 p-2.5"><div class="text-[10px] text-slate-400 font-bold uppercase">No estimate</div><div class="text-lg font-extrabold" [class.text-amber-700]="d.work.unestimated">{{ d.work.unestimated }}</div></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100"><h2 class="text-[14px] font-extrabold m-0">Recent project activity</h2></div>
+        @for (a of d.activity.slice(0, 10); track $index) {
+          <div class="px-4 py-2 border-b last:border-b-0 border-slate-50 text-[12px] flex gap-3">
+            <span class="text-[10px] text-slate-400 w-16 shrink-0 pt-0.5">{{ ago(a.at) }}</span>
+            <div class="min-w-0"><span class="text-slate-700">{{ a.summary }}</span>
+              @if (a.projectName) { <a [routerLink]="['/projects', a.projectId, 'audit']" class="ml-1 text-[11px] font-bold text-indigo-600 hover:underline">{{ a.projectName }}</a> }
+              @if (a.actor) { <span class="text-[11px] text-slate-400"> · {{ a.actor }}</span> }</div>
+          </div>
+        } @empty { <p class="px-4 py-6 text-center text-[12px] text-slate-400 m-0">No project activity yet.</p> }
+      </div>
+    </div>
+
+    <!-- RIGHT -->
+    <div class="w-[340px] shrink-0 flex flex-col gap-6">
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[14px] font-extrabold m-0">Out today</h2>
+          <a routerLink="/leave" class="text-[11px] font-bold text-indigo-600 hover:underline">Leave →</a>
+        </div>
+        @for (o of d.outToday; track o.userId) {
+          <div class="px-4 py-2 border-b last:border-b-0 border-slate-50 text-[12px] flex justify-between gap-2"><span class="font-bold">{{ o.name }}</span><span class="text-slate-500 truncate">{{ o.reason }}</span></div>
+        } @empty { <p class="px-4 py-4 text-[12px] text-slate-400 m-0">Everyone's working today.</p> }
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[14px] font-extrabold m-0">Next 14 days</h2>
+          <a routerLink="/calendars" class="text-[11px] font-bold text-indigo-600 hover:underline">Calendar →</a>
+        </div>
+        @for (g of upcomingGroups(); track g.date) {
+          <div class="px-4 pt-2 text-[10px] font-bold uppercase tracking-widest" [class]="g.date === d.today ? 'text-indigo-600' : 'text-slate-400'">{{ dayLabel(g.date) }}</div>
+          @for (u of g.items; track $index) {
+            <a [routerLink]="u.link" class="px-4 py-1.5 text-[12px] flex gap-2 hover:bg-slate-50">
+              <i class="pi text-[11px] mt-0.5" [class]="kindIcon(u.kind)"></i>
+              <div class="min-w-0"><div class="font-bold truncate">{{ u.title }}</div>
+                <div class="text-[10px] text-slate-400 truncate">{{ subline(u) }}</div></div>
+            </a>
+          }
+        } @empty { <p class="px-4 py-4 text-[12px] text-slate-400 m-0">Nothing scheduled: no holidays, freezes, leave or due dates.</p> }
+        <div class="h-2"></div>
+      </div>
+    </div>
+  </div>
+  }
+</div>

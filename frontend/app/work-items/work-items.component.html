@@ -1,0 +1,60 @@
+<!-- Work Items Shell -->
+<div class="h-full flex flex-col bg-slate-50 min-h-screen">
+  
+  <!-- Header & Tabs -->
+  <div class="bg-white border-b border-slate-200">
+    <div class="px-8 pt-4">
+      <div class="flex items-center gap-6 text-[12px] font-bold text-slate-500 overflow-x-auto pb-4">
+        
+        <a routerLink="list" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Work Items
+        </a>
+        
+        <a routerLink="wbs-tree" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           WBS Tree
+        </a>
+        
+        @if (auth.can('Work Items', 'create')) { <a routerLink="authoring" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Authoring
+        </a> }
+
+        @if (auth.can('Work Items', 'create')) { <a routerLink="import" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200"
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Import
+        </a> }
+        
+        <a routerLink="dependencies" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Dependencies
+        </a>
+        
+        <a routerLink="kanban" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Kanban
+        </a>
+        <a routerLink="timeline" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Timeline
+        </a>
+        @if (auth.can('Work Items', 'assign')) { <a routerLink="bulk-assign" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Bulk Assign
+        </a> }
+        <a routerLink="estimation" routerLinkActive="text-indigo-700 bg-indigo-50 border border-indigo-200" 
+           class="px-3 py-1.5 rounded-md cursor-pointer hover:bg-slate-50 no-underline transition-colors whitespace-nowrap">
+           Estimation
+        </a>
+        
+      </div>
+    </div>
+  </div>
+
+  <!-- Router Outlet Content -->
+  <div class="flex-1 overflow-auto p-8">
+    <router-outlet></router-outlet>
+  </div>
+  
+</div>

@@ -1,0 +1,73 @@
+<div class="page">
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading requirement…</div>
+
+  <div class="state card" *ngIf="!loading() && notFound()">
+    <i class="pi pi-file big"></i>
+    <h2>Requirement not found</h2>
+    <p>It may have been deleted, or the link is wrong.</p>
+    <a routerLink="/requirements" class="btn primary">Back to requirements</a>
+  </div>
+
+  <div class="state card" *ngIf="!loading() && loadError()">
+    <i class="pi pi-exclamation-circle big red"></i>
+    <h2>Couldn't load this requirement</h2>
+    <p>{{ loadError() }}</p>
+    <a routerLink="/requirements" class="btn">Back to requirements</a>
+  </div>
+
+  <ng-container *ngIf="req() as r">
+    <div class="crumbs">
+      <a routerLink="/requirements">Requirements</a> /
+      <a [routerLink]="['/projects', r.projectCode, 'requirements']">{{ r.projectCode }} {{ r.projectName }}</a> /
+      <strong>{{ r.code }}</strong>
+    </div>
+
+    <div class="head">
+      <div class="title-block">
+        <div class="badges">
+          <span class="prio" [ngClass]="'p-' + r.priority">{{ priorityLabel(r.priority) }}</span>
+          <span class="stage" [ngClass]="'s-' + (r.status || 'Draft').replace(' ', '-').toLowerCase()"><span class="dot"></span>{{ r.status }}</span>
+          <span class="overdue" *ngIf="isOverdue()"><i class="pi pi-clock"></i> Past target date</span>
+          <a class="ac" *ngIf="r.acceptanceCriteria?.length" routerLink="overview"
+             [class.done]="(r.verifiedCount ?? 0) === r.acceptanceCriteria!.length" title="Acceptance criteria verified">
+            <i class="pi pi-check-square"></i> {{ r.verifiedCount ?? 0 }}/{{ r.acceptanceCriteria!.length }} criteria verified
+          </a>
+        </div>
+        <h1><span class="code">{{ r.code }}</span> {{ r.title }}</h1>
+      </div>
+
+      <div class="actions">
+        @if (auth.can('Requirements', 'edit')) { <button *ngFor="let a of actions()" class="btn" [ngClass]="a.kind" (click)="start(a)" [disabled]="!!busy() || !!pending()">
+          <i class="pi" [ngClass]="busy() === a.to ? 'pi-spin pi-spinner' : a.icon"></i> {{ a.label }}
+        </button> }
+        @if (auth.can('Requirements', 'edit')) { <a class="btn" [routerLink]="['/requirements', r.code, 'edit']" [class.disabled]="!!busy()"><i class="pi pi-pencil"></i> Edit</a> }
+        @if (auth.can('Requirements', 'delete')) { <button class="btn icon" (click)="remove()" [disabled]="!!busy()" title="Delete requirement" aria-label="Delete requirement">
+          <i class="pi" [ngClass]="busy() === 'delete' ? 'pi-spin pi-spinner' : 'pi-trash'"></i>
+        </button> }
+      </div>
+    </div>
+
+    <div class="confirm" *ngIf="pending() as a">
+      <div class="confirm-title">{{ a.label }} {{ r.code }}</div>
+      <textarea rows="2" [(ngModel)]="note" maxlength="1000"
+                [placeholder]="a.to === 'Declined' ? 'Why is it declined? (recommended)' : 'Add a note (optional)'"></textarea>
+      <div class="confirm-actions">
+        <button class="btn ghost" (click)="cancelPending()" [disabled]="!!busy()">Cancel</button>
+        <button class="btn" [ngClass]="a.kind" (click)="apply(a)" [disabled]="!!busy()">
+          <i class="pi" [ngClass]="busy() ? 'pi-spin pi-spinner' : a.icon"></i> {{ a.label }}
+        </button>
+      </div>
+    </div>
+
+    <div class="alert" *ngIf="actionError()"><i class="pi pi-exclamation-circle"></i> {{ actionError() }}
+      <i class="pi pi-times close" (click)="actionError.set(null)"></i></div>
+
+    <nav class="tabs">
+      <a routerLink="overview" routerLinkActive="active"><i class="pi pi-eye"></i> Overview</a>
+      <a routerLink="history" routerLinkActive="active"><i class="pi pi-history"></i> History</a>
+      <a routerLink="wbs" routerLinkActive="active"><i class="pi pi-sitemap"></i> Work breakdown</a>
+    </nav>
+
+    <router-outlet></router-outlet>
+  </ng-container>
+</div>

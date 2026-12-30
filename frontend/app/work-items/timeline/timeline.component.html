@@ -1,0 +1,150 @@
+<div class="tl-page">
+  <div class="head">
+    <div>
+      <h1>Timeline <span class="count" *ngIf="!loading">{{ scheduledCount }} scheduled</span></h1>
+      <p class="sub">Work items by {{ groupBy === 'project' ? 'project' : 'person' }}{{ thenBy ? ' and ' + (thenBy === 'project' ? 'project' : 'person') : '' }}, from start date to due date. Add dates in the work item form to place an item here.</p>
+    </div>
+    <div class="head-actions">
+      <div class="seg" role="group" aria-label="Zoom">
+        <button [class.on]="zoom === 'week'" (click)="setZoom('week')">Weeks</button>
+        <button [class.on]="zoom === 'month'" (click)="setZoom('month')">Months</button>
+      </div>
+      <button class="btn" (click)="scrollToToday()" [disabled]="loading"><i class="pi pi-calendar"></i> Today</button>
+      <a class="btn primary" routerLink="../list" [queryParams]="filters.project ? { new: 1, projectId: filters.project } : { new: 1 }">
+        <i class="pi pi-plus"></i> New work item</a>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">
+      <i class="pi pi-search"></i>
+      <input type="search" [ngModel]="filters.search" (ngModelChange)="setFilter('search', $event)" placeholder="Search…" aria-label="Search work items" />
+    </div>
+    <select [ngModel]="filters.project" (ngModelChange)="setFilter('project', $event)" [class.set]="filters.project" aria-label="Filter by project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <select [ngModel]="filters.assignee" (ngModelChange)="setFilter('assignee', $event)" [class.set]="filters.assignee" aria-label="Filter by person (assigned or added)">
+      <option value="">Person: All</option>
+      <option value="__none">Unassigned</option>
+      <option *ngFor="let u of users" [value]="u.id">{{ u.name }}</option>
+    </select>
+    <select [ngModel]="filters.status" (ngModelChange)="setFilter('status', $event)" [class.set]="filters.status" aria-label="Filter by status">
+      <option value="">Status: All</option>
+      <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+    </select>
+    <select [ngModel]="filters.type" (ngModelChange)="setFilter('type', $event)" [class.set]="filters.type" aria-label="Filter by type">
+      <option value="">Type: All</option>
+      <option *ngFor="let t of types" [value]="t">{{ t }}</option>
+    </select>
+    <label class="check"><input type="checkbox" [ngModel]="hideDone" (ngModelChange)="setHideDone($event)" /> Hide done</label>
+    <button class="btn" [class.on]="isScrum" [attr.aria-pressed]="isScrum" (click)="toggleScrum()" title="Unfinished items by project, then by person"><i class="pi pi-users"></i> Daily scrum</button>
+    <select [ngModel]="groupBy" (ngModelChange)="setGroup($event, thenBy)" [class.set]="groupBy !== 'project' || thenBy" aria-label="Group by">
+      <option value="project">Group by: Project</option>
+      <option value="assignee">Group by: Person</option>
+    </select>
+    <select [ngModel]="thenBy" (ngModelChange)="setGroup(groupBy, $event)" [class.set]="thenBy" aria-label="Then by">
+      <option value="">Then by: Nothing</option>
+      <option value="project" *ngIf="groupBy !== 'project'">Then by: Project</option>
+      <option value="assignee" *ngIf="groupBy !== 'assignee'">Then by: Person</option>
+    </select>
+    <button class="btn ghost" (click)="clearFilters()" [disabled]="!filtersActive"><i class="pi pi-filter-slash"></i> Clear</button>
+  </div>
+
+  <div class="state error" *ngIf="notice">{{ notice }}</div>
+  <div class="state" *ngIf="loading"><i class="pi pi-spin pi-spinner"></i> Loading timeline…</div>
+  <div class="state error" *ngIf="!loading && loadError"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</div>
+  <div class="state" *ngIf="!loading && !loadError && !items.length">
+    No work items yet. <a routerLink="../list" [queryParams]="{ new: 1 }">Create the first one</a>
+  </div>
+  <div class="state" *ngIf="!loading && !loadError && items.length && !groups.length && !unscheduled.length">
+    No work items match these filters. <a (click)="clearFilters()">Clear filters</a>
+  </div>
+
+  <!-- Gantt -->
+  <div class="tl" #scroller *ngIf="!loading && !loadError && groups.length">
+    <div class="tl-inner" [style.width.px]="LABEL_WIDTH + width">
+      <!-- grid lines + today line span every row -->
+      <div class="overlay" [style.left.px]="LABEL_WIDTH" [style.width.px]="width">
+        <div *ngFor="let t of ticks" class="gridline" [class.major]="t.major" [style.left.px]="t.x"></div>
+        <div class="today" [style.left.px]="todayX" title="Today"></div>
+      </div>
+
+      <div class="row header">
+        <div class="label">Work item</div>
+        <div class="track" [style.width.px]="width">
+          <span *ngFor="let t of ticks" class="tick" [class.major]="t.major" [style.left.px]="t.x">{{ t.label }}</span>
+          <span class="today-label" [style.left.px]="todayX">Today</span>
+        </div>
+      </div>
+
+      <ng-container *ngFor="let g of groups">
+        <div class="row group" [class.sub]="g.level === 1">
+          <div class="label">
+            <a *ngIf="g.by === 'project'" [routerLink]="['/projects', g.code]">{{ g.label }}</a>
+            <span class="person" *ngIf="g.by === 'assignee'">{{ g.label }}</span>
+            <span class="pcode" *ngIf="g.code">{{ g.code }}</span>
+            <span class="n">{{ g.dated }}</span>
+          </div>
+          <div class="track" [style.width.px]="width">
+            <div *ngIf="g.projectBar as pb" class="pbar" [class.open]="pb.kind === 'open'"
+                 [style.left.px]="pb.kind === 'milestone' ? pb.left - 6 : pb.left" [style.width.px]="pb.kind === 'milestone' ? 12 : pb.width"
+                 title="Project schedule"></div>
+            <span class="undated" *ngIf="!g.outer && g.by === 'assignee' && !g.rows.length && g.undated">{{ g.undated }} {{ g.undated === 1 ? 'item' : 'items' }} without dates, listed below</span>
+          </div>
+        </div>
+        <!-- On its own line for projects, so it can't cover the schedule bar. -->
+        <div class="row note" *ngIf="!g.outer && g.by === 'project' && !g.rows.length && g.undated">
+          <div class="label">{{ g.undated }} {{ g.undated === 1 ? 'item' : 'items' }} without dates, listed below</div>
+          <div class="track" [style.width.px]="width"></div>
+        </div>
+        <div class="row item" *ngFor="let r of g.rows">
+          <div class="label">
+            <span class="code">{{ r.item.code }}</span>
+            <a class="title" [routerLink]="['/work-items/item', r.item.code]" [title]="r.item.title">{{ r.item.title }}</a>
+            <span class="added" *ngIf="r.added" [title]="'Added member. ' + whoTitle(r.item)">added</span>
+            <span class="who" *ngIf="!hasProjects" [title]="r.item.projectName ?? ''">{{ r.item.projectCode }}</span>
+            <span class="who" *ngIf="!hasPeople && r.item.assigneeName" [title]="whoTitle(r.item)">{{ r.item.assigneeName }}</span>
+            <span class="plus" *ngIf="!hasPeople && addedCount(r.item) as n" [title]="whoTitle(r.item)">+{{ n }}</span>
+          </div>
+          <div class="track" [style.width.px]="width">
+            <a *ngIf="r.bar.kind === 'range' || r.bar.kind === 'open'" class="bar" [routerLink]="['/work-items/item', r.item.code]"
+               [ngClass]="statusClass(r.item.status)" [class.open]="r.bar.kind === 'open'" [class.overdue]="r.overdue"
+               [style.left.px]="r.bar.left" [style.width.px]="r.bar.width" [title]="barTitle(r.item)">
+              <span class="bar-text">{{ r.item.title }}</span>
+            </a>
+            <a *ngIf="r.bar.kind === 'milestone'" class="diamond" [routerLink]="['/work-items/item', r.item.code]"
+               [ngClass]="statusClass(r.item.status)" [class.overdue]="r.overdue"
+               [style.left.px]="r.bar.left" [title]="barTitle(r.item)"></a>
+            <span *ngIf="r.bar.kind === 'milestone'" class="diamond-label" [style.left.px]="r.bar.left + 12">{{ dateLabel(r.item.dueDate) }}</span>
+          </div>
+        </div>
+      </ng-container>
+    </div>
+  </div>
+
+  <div class="legend" *ngIf="!loading && groups.length">
+    <span><i class="sw s-to-do"></i> To Do</span><span><i class="sw s-in-progress"></i> In Progress</span>
+    <span><i class="sw s-in-review"></i> In Review</span><span><i class="sw s-blocked"></i> Blocked</span><span><i class="sw s-done"></i> Done</span>
+    <span><i class="dia"></i> Due date only</span><span><i class="sw open"></i> No due date yet</span>
+    <span><i class="sw ov"></i> Overdue</span><span *ngIf="hasProjects"><i class="sw proj"></i> Project schedule</span>
+  </div>
+
+  <section class="unscheduled" *ngIf="!loading && unscheduled.length">
+    <h3>Unscheduled <span class="n">{{ unscheduled.length }}</span></h3>
+    <p class="sub">These have no start or due date, so they aren't on the timeline. Open one to add dates.</p>
+    <ng-container *ngFor="let g of unscheduledGroups">
+      <h4 [class.sub]="g.level === 1" [class.outer]="g.outer"><a *ngIf="g.code" [routerLink]="['/projects', g.code]">{{ g.label }}</a><ng-container *ngIf="!g.code">{{ g.label }}</ng-container>
+        <span class="pcode" *ngIf="g.code">{{ g.code }}</span> <span class="n">{{ g.items.length }}</span></h4>
+      <ul *ngIf="!g.outer">
+        <li *ngFor="let r of g.rows">
+          <span class="code">{{ r.item.code }}</span>
+          <a [routerLink]="['/work-items/item', r.item.code]">{{ r.item.title }}</a>
+          <span class="added" *ngIf="r.added" title="This person was added to the item; it's assigned to someone else or to nobody">added</span>
+          <span class="people" [title]="whoTitle(r.item) || 'Unassigned'">{{ whoTitle(r.item) || 'Unassigned' }}</span>
+          <span class="muted">{{ !hasProjects ? r.item.projectCode + ' · ' : '' }}{{ r.item.status }}</span>
+        </li>
+      </ul>
+    </ng-container>
+  </section>
+</div>

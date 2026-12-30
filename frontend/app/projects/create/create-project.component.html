@@ -1,0 +1,310 @@
+<div class="wizard-container">
+  <div class="wizard-top-header">
+    <div class="breadcrumbs">
+      <a routerLink="/projects" class="crumb-link">Projects</a> /
+      <ng-container *ngIf="original() as o; else newCrumb">
+        <a [routerLink]="['/projects', o.code]" class="crumb-link">{{ o.name }}</a> / <strong>Edit</strong>
+        <span class="badge blue">{{ o.code }}</span>
+      </ng-container>
+      <ng-template #newCrumb><strong>Create New Project</strong> <span class="badge blue">NEW</span></ng-template>
+    </div>
+  </div>
+
+  <div class="wizard-title-area">
+    <div class="title-details">
+      <h1>{{ editMode ? 'Edit Project' : 'Create Project' }}</h1>
+      <p *ngIf="!editMode">Configure a new initiative, assign a governance sponsor, set the budget envelope, and bind delivery squads.</p>
+      <p *ngIf="editMode">Update the project's governance, cadence, budget and squads. Every step is unlocked.</p>
+    </div>
+  </div>
+
+  <div class="wizard-stepper">
+    <div *ngFor="let s of steps" class="step"
+         [class.active]="currentStep() === s.num"
+         [class.done]="s.num < currentStep()"
+         [class.locked]="s.num > maxStepReached()"
+         (click)="setStep(s.num)">
+      <div class="step-num">
+        <i *ngIf="s.num < currentStep(); else numTpl" class="pi pi-check" style="font-size: 10px"></i>
+        <ng-template #numTpl>{{ s.num }}</ng-template>
+      </div>
+      <div class="step-label">
+        <span class="lbl-small">STEP 0{{ s.num }}</span>
+        <span class="lbl-main">{{ s.label }}</span>
+      </div>
+      <i class="pi icon-right" [ngClass]="s.num > maxStepReached() ? 'pi-lock text-slate-400' : 'pi-angle-right text-slate-400'"></i>
+    </div>
+  </div>
+
+  <div class="alert error" *ngIf="errorMessage()">
+    <i class="pi pi-exclamation-circle"></i> {{ errorMessage() }}
+    <i class="pi pi-times close" (click)="errorMessage.set(null)"></i>
+  </div>
+
+  <div class="loading-project" *ngIf="loadingProject()"><i class="pi pi-spin pi-spinner"></i> Loading project…</div>
+
+  <div class="wizard-body" *ngIf="!loadingProject() && (!editMode || original())">
+    <div class="main-column">
+
+      <!-- STEP 1 -->
+      <div class="form-section" *ngIf="currentStep() === 1">
+        <div class="section-header">
+          <div class="sh-left"><span class="num-badge">1</span> <h3>General Information & Governance</h3></div>
+          <div class="sh-right"><span>REQUIRED FIELDS (3)</span></div>
+        </div>
+
+        <div class="form-grid-2 mt-4">
+          <div class="form-group">
+            <label>Project Name <span class="req">*</span></label>
+            <div class="input-with-icon">
+              <i class="pi pi-pencil"></i>
+              <input type="text" [(ngModel)]="form.name" (ngModelChange)="touch()" placeholder="e.g. Project Titan: NextGen Payments Core" maxlength="200" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Project ID <span class="text-indigo-600 font-bold text-xs float-right">Auto</span></label>
+            <div class="input-with-icon right-icon highlight-input">
+              <input type="text" [value]="original()?.code || 'Assigned on save'" readonly />
+              <i class="pi pi-check-circle text-indigo-600"></i>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-4">
+          <div class="form-group">
+            <label>Operating Company <span class="req">*</span></label>
+            <select [(ngModel)]="form.companyId" (ngModelChange)="touch()" [disabled]="lookupsLoading()">
+              <option [ngValue]="null" disabled>{{ lookupsLoading() ? 'Loading…' : (companies().length ? 'Select a company' : 'No companies found') }}</option>
+              <option *ngFor="let c of companies()" [ngValue]="c.id">{{ c.name }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Executive Sponsor <span class="req">*</span></label>
+            <select [(ngModel)]="form.sponsorId" (ngModelChange)="touch()" [disabled]="lookupsLoading()">
+              <option [ngValue]="null" disabled>{{ lookupsLoading() ? 'Loading…' : (sponsors().length ? 'Select a sponsor' : 'No users found') }}</option>
+              <option *ngFor="let u of sponsors()" [ngValue]="u.id">{{ u.name }}{{ u.sub ? ' — ' + u.sub : '' }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group mt-4">
+          <label>Strategic Priority Tier</label>
+          <div class="tier-options">
+            <div *ngFor="let t of tiers" class="tier-card" [class.active]="form.tier === t.value" (click)="form.tier = t.value; touch()">
+              <div class="tc-header"><i class="pi" [ngClass]="form.tier === t.value ? 'pi-check-circle' : 'pi-circle'"></i> <strong>{{ t.title }}</strong></div>
+              <p>{{ t.desc }}</p>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group mt-4">
+          <label>Description & Business Objectives</label>
+          <textarea rows="4" [(ngModel)]="form.description" placeholder="What is this project for, and what does success look like?"></textarea>
+        </div>
+      </div>
+
+      <!-- STEP 2 -->
+      <div class="form-section" *ngIf="currentStep() === 2">
+        <div class="section-header">
+          <div class="sh-left"><span class="num-badge">2</span> <h3>Execution Framework & Cadence</h3></div>
+        </div>
+
+        <div class="form-group mt-4">
+          <label>Delivery Methodology</label>
+          <div class="methodology-options">
+            <div *ngFor="let m of methodologies" class="met-card" [class.active]="form.methodology === m.value" (click)="form.methodology = m.value; touch()">
+              <i class="pi" [ngClass]="m.icon"></i> {{ m.label }}
+            </div>
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-4">
+          <div class="form-group" *ngIf="form.methodology !== 'Kanban'">
+            <label>Sprint Duration</label>
+            <select [(ngModel)]="form.sprintWeeks" (ngModelChange)="touch()">
+              <option [ngValue]="1">1 Week</option>
+              <option [ngValue]="2">2 Weeks (Standard)</option>
+              <option [ngValue]="3">3 Weeks</option>
+              <option [ngValue]="4">4 Weeks</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Kickoff Date <span class="req">*</span></label>
+            <input type="date" [(ngModel)]="form.startDate" (ngModelChange)="touch()" />
+          </div>
+          <div class="form-group">
+            <label>Target Completion <span class="req">*</span>
+              <span *ngIf="durationWeeks() !== null" class="badge blue float-right">{{ durationWeeks() }} Wks</span>
+            </label>
+            <input type="date" [(ngModel)]="form.endDate" (ngModelChange)="touch()" [min]="form.startDate || ''" />
+          </div>
+        </div>
+
+        <div class="form-group mt-4">
+          <label>Technology Stack Tags</label>
+          <div class="tag-input">
+            <input type="text" [(ngModel)]="newTag" (keydown.enter)="addTag(); $event.preventDefault()" placeholder="Type a tag and press Enter (e.g. PostgreSQL 16)" />
+            <button type="button" class="btn-add" (click)="addTag()" [disabled]="!newTag.trim()">+ Add</button>
+          </div>
+          <div class="tech-tags mt-2">
+            <span *ngFor="let tag of form.techTags" class="tt blue"><span class="dot"></span> {{ tag }} <i class="pi pi-times" (click)="removeTag(tag)"></i></span>
+            <span *ngIf="!form.techTags?.length" class="empty-hint">No tags yet.</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 3 -->
+      <div class="form-section" *ngIf="currentStep() === 3">
+        <div class="section-header">
+          <div class="sh-left"><span class="num-badge">3</span> <h3>Financial Envelope</h3></div>
+        </div>
+
+        <div class="form-grid-2 mt-4">
+          <div class="form-group">
+            <label>Total Budget Ceiling (USD) <span class="req">*</span></label>
+            <div class="input-with-icon">
+              <i class="pi pi-dollar"></i>
+              <input type="number" min="0" step="1000" [(ngModel)]="form.budget" (ngModelChange)="touch()" placeholder="1850000" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Accounting Model</label>
+            <select [(ngModel)]="form.accountingModel">
+              <option *ngFor="let a of accountingModels" [ngValue]="a">{{ a }}</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-grid-2 mt-4">
+          <div class="form-group">
+            <label>Estimated Engineering Hours</label>
+            <div class="input-with-icon">
+              <i class="pi pi-clock"></i>
+              <input type="number" min="0" step="100" [(ngModel)]="form.estimatedHours" placeholder="14500" />
+            </div>
+          </div>
+          <div class="form-group">
+            <label>Overrun Alert Threshold <span class="badge float-right threshold">{{ form.overrunThresholdPercent }}%</span></label>
+            <input type="range" min="0" max="50" step="1" [(ngModel)]="form.overrunThresholdPercent" class="range" />
+            <div class="range-hint" *ngIf="form.budget">
+              Alert when spend exceeds {{ (form.budget * (1 + (form.overrunThresholdPercent || 0) / 100)) | currency:'USD':'symbol':'1.0-0' }}
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- STEP 4 -->
+      <div class="form-section" *ngIf="currentStep() === 4">
+        <div class="section-header">
+          <div class="sh-left"><span class="num-badge">4</span> <h3>Delivery Squads</h3></div>
+          <div class="sh-right"><span>{{ form.teamIds.length }} SELECTED</span></div>
+        </div>
+
+        <div class="team-list mt-4">
+          <div *ngIf="!teams().length" class="empty-hint">No teams found. Create teams under Organization → Teams first.</div>
+          <label *ngFor="let t of teams()" class="team-row" [class.selected]="form.teamIds.includes(t.id)">
+            <input type="checkbox" [checked]="form.teamIds.includes(t.id)" (change)="toggleTeam(t.id)" />
+            <span class="avatar">{{ initials(t.name) }}</span>
+            <span class="tname">{{ t.name }}</span>
+            <span class="tsub">{{ t.sub }}</span>
+          </label>
+        </div>
+
+        <div class="section-header mt-6">
+          <div class="sh-left"><h3>Timesheet Activities</h3></div>
+          <div class="sh-right"><span>{{ form.activityIds.length }} SELECTED</span></div>
+        </div>
+        <p class="activity-hint">Tick what the team can log time as. With any ticked, everyone must choose one of them for each time entry on this project. With none, time is logged without an activity.</p>
+        <div class="activity-groups">
+          @for (g of activityGroups(); track g.category) {
+            <fieldset>
+              <legend>{{ g.category }} <button type="button" (click)="toggleCategory(g.items)">{{ allChosen(g.items) ? 'Clear' : 'Select all' }}</button></legend>
+              @for (a of g.items; track a.id) {
+                <label [title]="a.description ?? ''"><input type="checkbox" [checked]="form.activityIds.includes(a.id)" (change)="toggleActivity(a.id)" /> {{ a.name }}@if (!a.active) { <span class="empty-hint">(archived)</span> }</label>
+              }
+            </fieldset>
+          } @empty { <div class="empty-hint">{{ activities() ? 'No activities yet. An administrator can add them under Administration, Timesheet Activities.' : 'The activity list could not be loaded, so this project\'s activities stay as they are.' }}</div> }
+        </div>
+
+        <div class="section-header mt-6">
+          <div class="sh-left"><h3>Review</h3></div>
+        </div>
+        <dl class="review mt-4">
+          <dt>Name</dt><dd>{{ form.name || '—' }}</dd>
+          <dt>Company</dt><dd>{{ optionName(companies(), form.companyId) }}</dd>
+          <dt>Sponsor</dt><dd>{{ optionName(sponsors(), form.sponsorId) }}</dd>
+          <dt>Tier</dt><dd>{{ tierLabel(form.tier) }}</dd>
+          <dt>Methodology</dt><dd>{{ form.methodology }}<span *ngIf="form.methodology !== 'Kanban'"> · {{ form.sprintWeeks }}-week sprints</span></dd>
+          <dt>Timeline</dt><dd>{{ form.startDate ? (form.startDate | date:'mediumDate') : '—' }} → {{ form.endDate ? (form.endDate | date:'mediumDate') : '—' }}</dd>
+          <dt>Budget</dt><dd>{{ form.budget != null ? (form.budget | currency:'USD':'symbol':'1.0-0') : '—' }} ({{ form.accountingModel }})</dd>
+          <dt>Timesheet activities</dt><dd>{{ activityNames() || 'None: time is logged without an activity' }}</dd>
+          <dt>Tech tags</dt><dd>{{ form.techTags?.length ? form.techTags!.join(', ') : '—' }}</dd>
+        </dl>
+      </div>
+
+      <div class="step-errors" *ngIf="currentErrors().length">
+        <div *ngFor="let e of currentErrors()"><i class="pi pi-exclamation-triangle"></i> {{ e }}</div>
+      </div>
+    </div>
+
+    <!-- Right Sidebar -->
+    <div class="sidebar-column">
+      <div class="info-card">
+        <div class="ic-header">
+          <div class="title"><i class="pi pi-check-square"></i> Readiness Checklist</div>
+          <div class="badge-status">{{ readyCount() }} of {{ checklist().length }} Ready</div>
+        </div>
+        <div class="checklist">
+          <div *ngFor="let c of checklist()" class="cl-item" [ngClass]="c.ok ? 'success' : 'pending'">
+            <i class="pi" [ngClass]="c.ok ? 'pi-check-circle' : 'pi-circle'"></i>
+            <div class="cl-text">
+              <strong>{{ c.title }}</strong>
+              <span>{{ c.detail }}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div class="info-card mt-4">
+        <div class="ic-header border-none pb-0">
+          <div class="title text-slate-500 font-bold text-xs uppercase" style="letter-spacing: 0.05em;">Projection</div>
+          <div class="badge blue" *ngIf="sprintCount()">{{ sprintCount() }} Sprints</div>
+        </div>
+        <div class="metrics-split mt-4">
+          <div class="ms-half border-r border-slate-200">
+            <div class="lbl">Total Budget</div>
+            <div class="val text-indigo-700">{{ form.budget ? (form.budget | currency:'USD':'symbol':'1.0-0') : '—' }}</div>
+            <div class="sub text-indigo-500">{{ form.accountingModel }}</div>
+          </div>
+          <div class="ms-half pl-4">
+            <div class="lbl">Duration</div>
+            <div class="val text-slate-800">{{ durationWeeks() !== null ? durationWeeks() + ' wks' : '—' }}</div>
+            <div class="sub">{{ form.teamIds.length }} team(s)</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="wizard-footer">
+    <div class="wf-left">
+      <button class="btn btn-text cancel-btn" (click)="cancel()" [disabled]="submitting()">Cancel</button>
+      <div class="step-progress">
+        <span>Step {{ currentStep() }} of {{ steps.length }}</span>
+        <div class="prog-bar"><div class="fill" [style.width.%]="currentStep() / steps.length * 100"></div></div>
+      </div>
+    </div>
+    <div class="wf-right flex">
+      <button *ngIf="currentStep() > 1" class="btn btn-ghost mr-3" (click)="back()" [disabled]="submitting()">
+        <i class="pi pi-arrow-left text-sm"></i> Back
+      </button>
+      <button *ngIf="canSaveDraft()" class="btn btn-draft mr-3" (click)="saveDraft()" [disabled]="submitting() || loadingProject() || (editMode && !original())">Save as Draft</button>
+      <button *ngIf="currentStep() < steps.length" class="btn mr-3" [ngClass]="editMode ? 'btn-ghost' : 'btn-next'" (click)="next()" [disabled]="submitting()">
+        Next: {{ steps[currentStep()].label }} <i class="pi pi-arrow-right text-sm"></i>
+      </button>
+      <button *ngIf="currentStep() === steps.length || editMode" class="btn btn-next" (click)="create()" [disabled]="submitting() || loadingProject() || (editMode && !original())">
+        <i class="pi" [ngClass]="submitting() ? 'pi-spin pi-spinner' : 'pi-check'"></i> {{ primaryLabel() }}
+      </button>
+    </div>
+  </div>
+</div>

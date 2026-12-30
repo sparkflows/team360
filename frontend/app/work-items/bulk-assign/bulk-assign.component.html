@@ -1,0 +1,141 @@
+<div class="ba">
+  <div class="head">
+    <h1>Bulk assign</h1>
+    <p class="sub">Select work items, then reassign, re-prioritise, change status or reschedule them in one go. Workload previews update before you apply.</p>
+  </div>
+
+  <!-- workload -->
+  <section class="load" *ngIf="!loading() && !loadError()">
+    <div class="load-head">
+      <h3>Open workload</h3>
+      <span class="muted">Open items and remaining hours (estimate − logged) per person<ng-container *ngIf="idleCount()"> · {{ idleCount() }} with no open work</ng-container></span>
+    </div>
+    <div class="load-cards">
+      <button *ngFor="let l of loadCards(); trackBy: trackKey" class="lc" [class.on]="assignee() === l.key" [class.un]="l.key === UNASSIGNED"
+              (click)="filterTo(l.key)" [title]="'Show ' + l.name + '\'s open items'">
+        <div class="lc-top">
+          <span class="av" *ngIf="l.key !== UNASSIGNED">{{ initials(l.name) }}</span>
+          <i class="pi pi-inbox" *ngIf="l.key === UNASSIGNED"></i>
+          <span class="nm">{{ l.name }}</span>
+        </div>
+        <div class="lc-v">{{ l.items }} <span>{{ l.items === 1 ? 'item' : 'items' }}</span> · {{ l.hours | hm }}</div>
+        <div class="lc-bar">
+          <div class="now" [style.width.%]="l.hours / maxHours() * 100"></div>
+          <div class="after" *ngIf="l.after && l.after.hours !== l.hours" [class.up]="l.after.hours > l.hours"
+               [style.width.%]="l.after.hours / maxHours() * 100"></div>
+        </div>
+        <div class="delta" *ngIf="l.after && (l.after.items !== l.items || l.after.hours !== l.hours)" [class.up]="l.after.items > l.items">
+          → {{ l.after.items }} {{ l.after.items === 1 ? 'item' : 'items' }} · {{ l.after.hours | hm }}
+        </div>
+      </button>
+    </div>
+  </section>
+
+  <!-- filters -->
+  <div class="toolbar">
+    <div class="search">
+      <i class="pi pi-search"></i>
+      <input type="search" [ngModel]="search()" (ngModelChange)="search.set($event)" placeholder="Search…" aria-label="Search work items" />
+    </div>
+    <select [ngModel]="project()" (ngModelChange)="project.set($event)" [class.set]="project()" aria-label="Project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <select [ngModel]="status()" (ngModelChange)="status.set($event)" [class.set]="status() !== OPEN" aria-label="Status">
+      <option [value]="OPEN">Status: Open (not done)</option>
+      <option value="">Status: All</option>
+      <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+    </select>
+    <select [ngModel]="assignee()" (ngModelChange)="assignee.set($event)" [class.set]="assignee()" aria-label="Assignee">
+      <option value="">Assignee: All</option>
+      <option [value]="UNASSIGNED">Unassigned</option>
+      <option *ngFor="let u of users()" [value]="u.id">{{ u.name }}</option>
+    </select>
+    <select [ngModel]="type()" (ngModelChange)="type.set($event)" [class.set]="type()" aria-label="Type">
+      <option value="">Type: All</option>
+      <option *ngFor="let t of types()" [value]="t">{{ t }}</option>
+    </select>
+    <select [ngModel]="priority()" (ngModelChange)="priority.set($event)" [class.set]="priority()" aria-label="Priority">
+      <option value="">Priority: All</option>
+      <option *ngFor="let p of priorities" [value]="p.value">{{ p.label }}</option>
+    </select>
+    <button class="btn ghost" (click)="clearFilters()"><i class="pi pi-filter-slash"></i> Reset</button>
+  </div>
+
+  <div class="ok-msg" *ngIf="result()"><i class="pi pi-check-circle"></i> {{ result() }} <i class="pi pi-times close" (click)="result.set(null)"></i></div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading work items…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+  <div class="state" *ngIf="!loading() && !loadError() && !items().length">No work items yet. <a routerLink="../list" [queryParams]="{ new: 1 }">Create one</a></div>
+
+  <div class="table-wrap" *ngIf="!loading() && items().length">
+    <table>
+      <thead>
+        <tr>
+          <th class="w-check"><input type="checkbox" [checked]="allVisibleSelected()" [disabled]="!visible().length"
+                                     (change)="toggleAllVisible()" aria-label="Select all shown" /></th>
+          <th>Item</th><th>Project</th><th>Assignee</th><th>Priority</th><th>Status</th><th class="num">Est.</th><th>Due</th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="!visible().length"><td colspan="8" class="empty">No work items match these filters.</td></tr>
+        <tr *ngFor="let w of visible(); trackBy: trackById" [class.sel]="selected().has(w.id!)" (click)="toggle(w)">
+          <td class="w-check" (click)="$event.stopPropagation()">
+            <input type="checkbox" [checked]="selected().has(w.id!)" (change)="toggle(w)" [attr.aria-label]="'Select ' + w.code" />
+          </td>
+          <td>
+            <span class="type" [attr.data-type]="w.type">{{ w.type }}</span>
+            <a class="code" [routerLink]="['/work-items/item', w.code]" (click)="$event.stopPropagation()">{{ w.code }}</a>
+            <span class="t">{{ w.title }}</span>
+          </td>
+          <td class="muted">{{ w.projectCode }}</td>
+          <td>{{ w.assigneeName || '—' }}</td>
+          <td><span class="prio" [ngClass]="'p-' + w.priority">{{ w.priority }}</span></td>
+          <td><span class="st" [ngClass]="statusClass(w.status)">{{ w.status }}</span></td>
+          <td class="num">{{ w.estimateHours | hm:'—' }}</td>
+          <td>{{ w.dueDate ? (w.dueDate | date:'MMM d') : '—' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- action bar -->
+  <div class="bar" *ngIf="!loading() && items().length" [class.active]="selected().size">
+    <div class="sel-info">
+      <strong>{{ selected().size }}</strong> selected<ng-container *ngIf="selected().size"> · {{ selectedHours() | hm }} estimated</ng-container>
+      <span class="hidden-note" *ngIf="hiddenSelected()">({{ hiddenSelected() }} hidden by filters)</span>
+      <button class="link" *ngIf="selected().size" (click)="clearSelection()">Clear</button>
+    </div>
+    <div class="controls">
+      <select [ngModel]="setAssignee()" (ngModelChange)="setAssignee.set($event)" [class.set]="setAssignee() !== KEEP" aria-label="Assign to">
+        <option [value]="KEEP">Assignee: keep</option>
+        <option [value]="UNASSIGNED">Unassign</option>
+        <option *ngFor="let u of assignable()" [value]="u.id">→ {{ u.name }}</option>
+      </select>
+      <select [ngModel]="setStatus()" (ngModelChange)="setStatus.set($event)" [class.set]="setStatus() !== KEEP" aria-label="Set status">
+        <option [value]="KEEP">Status: keep</option>
+        <option *ngFor="let s of statuses" [value]="s">→ {{ s }}</option>
+      </select>
+      <select [ngModel]="setPriority()" (ngModelChange)="setPriority.set($event)" [class.set]="setPriority() !== KEEP" aria-label="Set priority">
+        <option [value]="KEEP">Priority: keep</option>
+        <option *ngFor="let p of priorities" [value]="p.value">→ {{ p.label }}</option>
+      </select>
+      <select [ngModel]="dueMode()" (ngModelChange)="dueMode.set($event)" [class.set]="dueMode() !== 'keep'" aria-label="Due date">
+        <option value="keep">Due: keep</option>
+        <option value="set">Due: set…</option>
+        <option value="clear">Due: clear</option>
+      </select>
+      <input *ngIf="dueMode() === 'set'" type="date" [ngModel]="dueDate()" (ngModelChange)="dueDate.set($event)" aria-label="New due date" />
+      <button class="btn primary" (click)="apply()" [disabled]="applying() || !selected().size || !hasChanges() || !!foreign().length">
+        <i class="pi" [ngClass]="applying() ? 'pi-spin pi-spinner' : 'pi-check'"></i>
+        Apply<ng-container *ngIf="selected().size && hasChanges()"> to {{ willChange().length }}</ng-container>
+      </button>
+    </div>
+    <div class="bar-note" *ngIf="selected().size && hasChanges() && willChange().length < selected().size">
+      {{ selected().size - willChange().length }} selected item{{ selected().size - willChange().length === 1 ? '' : 's' }} already match and will be skipped.
+    </div>
+    <div class="bar-err" *ngIf="foreign().length"><i class="pi pi-lock"></i> You can only reassign work within your team. Deselect
+      <ng-container *ngFor="let w of foreign().slice(0, 5); let last = last">{{ w.code }} ({{ w.assigneeName }}){{ last ? '' : ', ' }}</ng-container>{{ foreign().length > 5 ? ' and ' + (foreign().length - 5) + ' more' : '' }}, or ask a project manager or administrator.</div>
+    <div class="bar-err" *ngIf="applyError()"><i class="pi pi-exclamation-circle"></i> {{ applyError() }}</div>
+  </div>
+</div>

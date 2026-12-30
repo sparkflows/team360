@@ -1,0 +1,281 @@
+<div class="page">
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading work item…</div>
+
+  <div class="state card" *ngIf="!loading() && notFound()">
+    <i class="pi pi-inbox big"></i>
+    <h2>Work item not found</h2>
+    <p>It may have been deleted, or the link is wrong.</p>
+    <a routerLink="/work-items/list" class="btn primary">Back to work items</a>
+  </div>
+  <div class="state card" *ngIf="!loading() && loadError()">
+    <i class="pi pi-exclamation-circle big red"></i>
+    <h2>Couldn't load this work item</h2>
+    <p>{{ loadError() }}</p>
+    <a routerLink="/work-items/list" class="btn">Back to work items</a>
+  </div>
+
+  <ng-container *ngIf="item() as w">
+    <div class="crumbs">
+      <a routerLink="/work-items/list">Work items</a> /
+      <a [routerLink]="['/projects', w.projectCode, 'work-items']">{{ w.projectCode }} {{ w.projectName }}</a>
+      <ng-container *ngIf="w.requirementCode"> / <a [routerLink]="['/requirements', w.requirementCode]">{{ w.requirementCode }}</a></ng-container>
+      / <strong>{{ w.code }}</strong>
+    </div>
+
+    <div class="head">
+      <div class="title-block">
+        <div class="badges">
+          <span class="type" [attr.data-type]="w.type">{{ w.type }}</span>
+          <span class="prio" [ngClass]="'p-' + w.priority">{{ priorityLabel(w.priority) }}</span>
+          <span class="overdue" *ngIf="overdue()"><i class="pi pi-clock"></i> Overdue</span>
+          <span class="waiting" *ngIf="waitingOn().length"><i class="pi pi-lock"></i> Waiting on {{ waitingOn().length }}</span>
+        </div>
+        <h1><span class="code">{{ w.code }}</span> {{ w.title }}</h1>
+      </div>
+      <div class="actions">
+        <select class="status" [ngClass]="statusClass(w.status)" [ngModel]="w.status" (ngModelChange)="changeStatus($event)"
+                [disabled]="statusBusy() || !auth.canChangeStatus(w, !!team()?.meMember)" aria-label="Status">
+          <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+        </select>
+        @if (auth.can('Work Items', 'edit')) { <a class="btn" routerLink="/work-items/list" [queryParams]="{ edit: w.code, back: 1 }"><i class="pi pi-pencil"></i> Edit</a> }
+        @if (auth.can('Work Items', 'delete')) { <button class="btn icon" (click)="remove()" [disabled]="deleting()" title="Delete work item" aria-label="Delete work item">
+          <i class="pi" [ngClass]="deleting() ? 'pi-spin pi-spinner' : 'pi-trash'"></i>
+        </button> }
+      </div>
+    </div>
+
+    <div class="alert" *ngIf="actionError()"><i class="pi pi-exclamation-circle"></i> {{ actionError() }}
+      <i class="pi pi-times close" (click)="actionError.set(null)"></i></div>
+
+    <div class="grid">
+      <!-- main column -->
+      <div class="main">
+        <section class="panel">
+          <h3>Description</h3>
+          <app-markdown-view *ngIf="w.description" [text]="w.description"></app-markdown-view>
+          <p class="muted" *ngIf="!w.description">No description. <a routerLink="/work-items/list" [queryParams]="{ edit: w.code, back: 1 }">Add one</a></p>
+        </section>
+
+        <section class="panel" *ngIf="requirement() as r">
+          <div class="panel-head">
+            <h3>Acceptance criteria</h3>
+            <a class="from" [routerLink]="['/requirements', r.code]">from {{ r.code }} · {{ r.status }}</a>
+          </div>
+          <ol class="ac" *ngIf="criteriaOf(r).length">
+            <li *ngFor="let c of criteriaOf(r)" [class.done]="c.verified">
+              <i class="pi" [ngClass]="c.verified ? 'pi-check-circle' : 'pi-circle'"></i>
+              <span>{{ c.text }}</span>
+            </li>
+          </ol>
+          <p class="muted" *ngIf="!criteriaOf(r).length">The requirement has no acceptance criteria yet.</p>
+          <p class="hint" *ngIf="criteriaOf(r).length">Criteria are verified on the requirement page once it's approved.</p>
+        </section>
+
+        <section class="panel">
+          <nav class="tabs">
+            <button [class.on]="tab() === 'comments'" (click)="tab.set('comments')"><i class="pi pi-comments"></i> Comments <span class="n">{{ comments().length }}</span></button>
+            <button [class.on]="tab() === 'history'" (click)="tab.set('history')"><i class="pi pi-history"></i> History <span class="n">{{ history().length }}</span></button>
+          </nav>
+
+          <!-- comments -->
+          <ng-container *ngIf="tab() === 'comments'">
+            <div class="err" *ngIf="commentError()"><i class="pi pi-exclamation-circle"></i> {{ commentError() }}</div>
+            <ul class="comments" *ngIf="comments().length">
+              <li *ngFor="let c of comments()">
+                <span class="avatar" [class.anon]="!c.authorName">{{ c.authorName ? initials(c.authorName) : '?' }}</span>
+                <div class="cbody">
+                  <div class="cmeta">
+                    <strong>{{ c.authorName || 'Unknown user' }}</strong>
+                    <span [title]="c.createdAt | date:'full'">{{ c.createdAt | date:'MMM d, h:mm a' }}</span>
+                    <button *ngIf="canDelete(c.authorId)" class="link danger" (click)="deleteComment(c)" [disabled]="deletingCommentId() === c.id">Delete</button>
+                  </div>
+                  <p>{{ c.body }}</p>
+                </div>
+              </li>
+            </ul>
+            <p class="muted" *ngIf="!comments().length">No comments yet.</p>
+            <div class="composer">
+              <textarea rows="3" maxlength="5000" [ngModel]="commentDraft()" (ngModelChange)="commentDraft.set($event)"
+                        (keydown)="onCommentKey($event)" placeholder="Write a comment… (Ctrl/⌘ + Enter to post)" aria-label="New comment"></textarea>
+              <div class="composer-row">
+                <span class="as">Posting as <strong>{{ me()?.name || 'unknown user' }}</strong></span>
+                <button class="btn primary" (click)="postComment()" [disabled]="posting() || !commentDraft().trim()">
+                  <i class="pi" [ngClass]="posting() ? 'pi-spin pi-spinner' : 'pi-send'"></i> Comment
+                </button>
+              </div>
+            </div>
+          </ng-container>
+
+          <!-- history -->
+          <ng-container *ngIf="tab() === 'history'">
+            <ul class="feed" *ngIf="feed().length">
+              <li *ngFor="let e of feed()">
+                <span class="fdot" [ngClass]="e.tone"><i class="pi" [ngClass]="e.icon"></i></span>
+                <div>
+                  <strong>{{ e.title }}</strong>
+                  <div class="fdetail" *ngIf="e.detail">{{ e.detail }}</div>
+                  <ul class="changes" *ngIf="e.changes?.length">
+                    <li *ngFor="let c of e.changes"><span class="f">{{ c.field }}</span>
+                      <span class="from">{{ c.from }}</span> <i class="pi pi-arrow-right"></i> <span class="to">{{ c.to }}</span></li>
+                  </ul>
+                  <div class="time">{{ e.at | date:'medium' }}</div>
+                </div>
+              </li>
+            </ul>
+            <p class="muted" *ngIf="!feed().length">No history yet.</p>
+          </ng-container>
+        </section>
+      </div>
+
+      <!-- side column -->
+      <aside class="side">
+        <section class="panel deps">
+          <h3>Dependencies</h3>
+          <div class="dgroup">
+            <div class="dlabel">Blocked by</div>
+            <ul *ngIf="blockedBy().length">
+              <li *ngFor="let d of blockedBy()" [class.open]="d.blocker.status !== 'Done'">
+                <i class="pi" [ngClass]="d.blocker.status === 'Done' ? 'pi-check-circle' : 'pi-lock'"></i>
+                <a [routerLink]="['/work-items/item', d.blocker.code]">{{ d.blocker.code }}</a>
+                <span class="dt" [title]="d.blocker.title">{{ d.blocker.title }}</span>
+                <span class="ds" [ngClass]="statusClass(d.blocker.status)">{{ d.blocker.status }}</span>
+                @if (auth.can('Work Items', 'edit')) { <button class="icon-sm" (click)="removeDependency(d)" [disabled]="removingDepId() === d.id" title="Remove" aria-label="Remove dependency"><i class="pi pi-times"></i></button> }
+              </li>
+            </ul>
+            <p class="none" *ngIf="!blockedBy().length">Nothing — free to start.</p>
+          </div>
+          <div class="dgroup">
+            <div class="dlabel">Blocks</div>
+            <ul *ngIf="blocks().length">
+              <li *ngFor="let d of blocks()">
+                <i class="pi pi-arrow-right"></i>
+                <a [routerLink]="['/work-items/item', d.blocked.code]">{{ d.blocked.code }}</a>
+                <span class="dt" [title]="d.blocked.title">{{ d.blocked.title }}</span>
+                <span class="ds" [ngClass]="statusClass(d.blocked.status)">{{ d.blocked.status }}</span>
+                @if (auth.can('Work Items', 'edit')) { <button class="icon-sm" (click)="removeDependency(d)" [disabled]="removingDepId() === d.id" title="Remove" aria-label="Remove dependency"><i class="pi pi-times"></i></button> }
+              </li>
+            </ul>
+            <p class="none" *ngIf="!blocks().length">Nothing waits on this.</p>
+          </div>
+          @if (auth.can('Work Items', 'edit')) { <div class="dadd">
+            <select [ngModel]="depRelation()" (ngModelChange)="depRelation.set($event)" aria-label="Relation">
+              <option value="blockedBy">Blocked by</option>
+              <option value="blocks">Blocks</option>
+            </select>
+            <select [ngModel]="depOther()" (ngModelChange)="depOther.set($event)" aria-label="Other work item">
+              <option [ngValue]="null">Work item…</option>
+              <option *ngFor="let o of otherItems()" [ngValue]="o.id">{{ o.code }} · {{ o.title }}</option>
+            </select>
+            <button class="btn" (click)="addDependency()" [disabled]="depBusy()"><i class="pi" [ngClass]="depBusy() ? 'pi-spin pi-spinner' : 'pi-plus'"></i></button>
+          </div> }
+          <div class="err" *ngIf="depError()">{{ depError() }}</div>
+          <a class="all" routerLink="/work-items/dependencies" [queryParams]="{ project: w.projectCode }">See project dependency graph</a>
+        </section>
+
+        <section class="panel team" *ngIf="team() as t" aria-labelledby="team-h">
+          <div class="panel-head">
+            <h3 id="team-h">Working on it <span class="cnt">{{ t.people.length }}</span></h3>
+            @if (auth.can(['My Work', 'Work Items'], 'edit')) { <button *ngIf="!t.meAssignee && !t.meMember && !w.general" class="btn primary sm" (click)="joinTeam()" [disabled]="teamBusy()"><i class="pi pi-user-plus"></i> Join</button> }
+            @if (auth.can(['My Work', 'Work Items'], 'edit')) { <button *ngIf="t.meMember" class="btn sm" (click)="leaveTeam()" [disabled]="teamBusy()" title="Stop seeing it in your timesheet pickers (your logged time stays)">Leave</button> }
+          </div>
+          <p class="hint" *ngIf="!t.people.length">Nobody yet. Join it, or add the people working on it, so it shows up in their timesheet and timer.</p>
+          <ul class="people">
+            <li *ngFor="let p of t.people">
+              <span class="avatar sm">{{ initials(p.name) }}</span>
+              <div class="who">
+                <div class="nm">{{ p.name }}<span class="me" *ngIf="p.userId === meId()"> (you)</span></div>
+                <div class="role">{{ p.role }}<ng-container *ngIf="p.lastLogged"> · last logged {{ p.lastLogged | date:'MMM d' }}</ng-container></div>
+              </div>
+              <strong class="hrs" *ngIf="auth.seesAllHours() || p.userId === meId()">{{ p.hours ? fmtHours(p.hours) : '—' }}</strong>
+              @if (auth.can('Work Items', 'assign')) { <button *ngIf="p.role === 'Member' && p.userId !== meId()" class="icon-sm" (click)="removeFromTeam(p.userId)" [disabled]="teamBusy()" [title]="'Remove ' + p.name" [attr.aria-label]="'Remove ' + p.name"><i class="pi pi-times"></i></button> }
+            </li>
+          </ul>
+          <div class="team-total" *ngIf="t.totalHours && auth.seesAllHours()">Total {{ fmtHours(t.totalHours) }} by {{ countLogged(t) }} {{ countLogged(t) === 1 ? 'person' : 'people' }}</div>
+          @if (auth.can('Work Items', 'assign')) { <div class="dadd" *ngIf="!w.general">
+            <select [ngModel]="addPerson()" (ngModelChange)="addPerson.set($event)" aria-label="Add a person">
+              <option [ngValue]="''">Add a person…</option>
+              <option *ngFor="let p of addablePeople()" [ngValue]="p.id">{{ p.name }}</option>
+            </select>
+            <button class="btn" (click)="addToTeam()" [disabled]="teamBusy() || !addPerson()" title="Add"><i class="pi pi-plus"></i></button>
+          </div> }
+          <div class="err" *ngIf="teamError()">{{ teamError() }}</div>
+        </section>
+
+        <section class="panel" *ngIf="effort() as ef">
+          <h3>{{ auth.seesAllHours() ? 'Effort' : 'Your effort' }}</h3>
+          <div class="effort-big">
+            <strong [class.over]="ef.overrun > 0">{{ fmtHours(ef.logged) }}</strong>
+            <span>/ {{ ef.est != null ? fmtHours(ef.est) : 'no estimate' }}</span>
+          </div>
+          <div class="bar" *ngIf="ef.pct != null"><div [style.width.%]="ef.pct > 100 ? 100 : ef.pct" [class.over]="ef.overrun > 0"></div></div>
+          <div class="effort-sub" *ngIf="ef.pct != null">
+            <span *ngIf="ef.overrun === 0">{{ auth.seesAllHours() ? fmtHours(ef.remaining) + ' remaining' : 'logged by you, of the estimate' }}</span>
+            <span *ngIf="ef.overrun > 0" class="over">+{{ fmtHours(ef.overrun) }} over estimate</span>
+            <span>{{ ef.pct | number:'1.0-0' }}%</span>
+          </div>
+
+          @if (auth.can(['Timesheets', 'My Work'], 'create')) { <form class="log" (ngSubmit)="logTime()">
+            <div class="log-row">
+              <input type="date" name="d" [max]="maxDate" [ngModel]="logDate()" (ngModelChange)="logDate.set($event)" aria-label="Date" />
+              <app-duration-input [value]="logHours()" (valueChange)="logHours.set($event)" label="Time"></app-duration-input>
+            </div>
+            <app-activity-select [projectId]="item()?.general ? null : item()?.projectId" [value]="logActivity()" (valueChange)="logActivity.set($event)" />
+            <input type="text" name="n" maxlength="500" placeholder="What did you work on? (optional)" [ngModel]="logNote()" (ngModelChange)="logNote.set($event)" aria-label="Note" />
+            <div class="err" *ngIf="logError()">{{ logError() }}</div>
+            <button type="submit" class="btn primary full" [disabled]="logging()">
+              <i class="pi" [ngClass]="logging() ? 'pi-spin pi-spinner' : 'pi-clock'"></i> Log time
+            </button>
+          </form> }
+
+          <ul class="entries" *ngIf="entries().length">
+            <li *ngFor="let e of entries()">
+              <form *ngIf="editEntryId() === e.id; else showEntry" class="log edit" (ngSubmit)="saveEntry(e)">
+                <div class="log-row">
+                  <span class="edate">{{ e.date | date:'MMM d' }}</span>
+                  <app-duration-input [value]="editHours()" (valueChange)="editHours.set($event)" label="Time"></app-duration-input>
+                </div>
+                <app-activity-select [projectId]="item()?.general ? null : item()?.projectId" [value]="editActivity()" (valueChange)="editActivity.set($event)" [own]="{ id: e.activityId, name: e.activityName }" />
+                <input type="text" name="en" maxlength="500" placeholder="What did you work on? (optional)" [ngModel]="editNote()" (ngModelChange)="editNote.set($event)" aria-label="Note" />
+                <div class="edit-actions">
+                  <button type="button" class="btn" (click)="editEntryId.set(null)">Cancel</button>
+                  <button type="submit" class="btn primary" [disabled]="savingEntry()">Save</button>
+                </div>
+              </form>
+              <ng-template #showEntry>
+                <div class="erow">
+                  <strong>{{ fmtHours(e.hours) }}</strong>
+                  <span>{{ e.date | date:'MMM d' }} · {{ e.userName || 'Unknown' }}{{ e.activityName ? ' · ' + e.activityName : '' }}</span>
+                  <span class="eacts" *ngIf="canDelete(e.userId) && auth.can(['Timesheets', 'My Work'], 'edit')">
+                    <button class="icon-sm edit" (click)="startEditEntry(e)" title="Edit entry" aria-label="Edit time entry"><i class="pi pi-pencil"></i></button>
+                    <button class="icon-sm" (click)="deleteEntry(e)" [disabled]="deletingEntryId() === e.id"
+                            title="Remove entry" aria-label="Remove time entry"><i class="pi pi-times"></i></button>
+                  </span>
+                </div>
+                <div class="enote" *ngIf="e.note">{{ e.note }}</div>
+              </ng-template>
+            </li>
+          </ul>
+        </section>
+
+        <section class="panel">
+          <h3>Details</h3>
+          <dl>
+            <dt>Assignee</dt>
+            <dd><span class="avatar sm" *ngIf="w.assigneeName">{{ initials(w.assigneeName) }}</span> {{ w.assigneeName || 'Unassigned' }}</dd>
+            <dt>Project</dt><dd><a [routerLink]="['/projects', w.projectCode]">{{ w.projectName }}</a></dd>
+            <dt>Requirement</dt><dd><a *ngIf="w.requirementCode" [routerLink]="['/requirements', w.requirementCode]">{{ w.requirementCode }}</a><span *ngIf="!w.requirementCode">—</span></dd>
+            <dt>Start</dt><dd>{{ w.startDate ? (w.startDate | date:'mediumDate') : '—' }}</dd>
+            <dt>Due</dt>
+            <dd>{{ w.dueDate ? (w.dueDate | date:'mediumDate') : '—' }}
+              <span class="due-note" *ngIf="dueIn() !== null" [class.red]="dueIn()! < 0">
+                ({{ dueIn()! < 0 ? -dueIn()! + 'd overdue' : dueIn() === 0 ? 'today' : dueIn() + 'd left' }})</span>
+            </dd>
+            <dt>Created</dt><dd>{{ w.createdAt | date:'medium' }}</dd>
+            <dt>Updated</dt><dd>{{ w.updatedAt | date:'medium' }}</dd>
+            <ng-container *ngIf="w.completedAt"><dt>Completed</dt><dd>{{ w.completedAt | date:'medium' }}</dd></ng-container>
+          </dl>
+        </section>
+      </aside>
+    </div>
+  </ng-container>
+</div>

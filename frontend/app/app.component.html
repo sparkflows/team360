@@ -1,0 +1,134 @@
+<div class="layout-container flex flex-col min-h-screen p-0 m-0 bg-slate-50">
+  <div class="layout-main flex flex-1 overflow-hidden" [style.height]="'100vh'">
+    
+    <!-- Left Navigation Sidebar -->
+    <div *ngIf="!isAuthRoute" class="w-64 border-r border-slate-200 bg-white hidden md:block overflow-y-auto shrink-0 shadow-sm flex flex-col justify-between">
+       <ul class="list-none p-4 m-0 flex flex-col gap-1">
+          @if (auth.user()?.modules?.length) {
+          <li><a routerLink="/notifications" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors" [title]="notifications.unread() ? notifications.unread() + ' unread' : 'Notifications'"><i class="pi pi-bell text-slate-400"></i> Notifications
+            @if (notifications.unread()) { <span class="ml-auto min-w-[20px] px-1.5 py-0.5 rounded-full bg-indigo-600 text-white text-[10px] font-bold text-center leading-none">{{ notifications.unread() > 99 ? '99+' : notifications.unread() }}</span> }</a></li>
+          }
+          <!-- MAIN Group -->
+          @if (anyVisible(['/dashboard', '/company', '/projects'])) {
+          <li class="text-xs font-bold text-slate-400 mt-2 mb-1 px-2 uppercase tracking-wide">Main</li>
+          }
+          @if (auth.canView('/dashboard')) {
+          <li><a routerLink="/dashboard" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-th-large text-slate-400"></i> Dashboard</a></li>
+          }
+          @if (auth.canView('/company')) {
+          <li><a routerLink="/company" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors" title="Overview, weekly plan, projects and regular jobs"><i class="pi pi-compass text-slate-400"></i> Company Tracker</a></li>
+          }
+          @if (auth.canView('/projects')) {
+          <li><a routerLink="/projects" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-folder text-slate-400"></i> Projects</a></li>
+          }
+
+          <!-- EXECUTION Group -->
+          @if (anyVisible(['/requirements', '/work-items', '/my-work', '/timesheets', '/leave'])) {
+          <li class="text-xs font-bold text-slate-400 mt-4 mb-1 px-2 uppercase tracking-wide">Execution</li>
+          }
+          @if (auth.canView('/requirements')) {
+          <li><a routerLink="/requirements" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-file text-slate-400"></i> Requirements</a></li>
+          }
+          @if (auth.canView('/work-items')) {
+          <li><a routerLink="/work-items" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-check-circle text-slate-400"></i> Work Items</a></li>
+          }
+          @if (auth.canView('/my-work')) {
+          <li><a routerLink="/my-work" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-user text-slate-400"></i> My Work</a></li>
+          }
+          @if (auth.canView('/timesheets')) {
+          <li><a routerLink="/timesheets" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-clock text-slate-400"></i> Timesheets</a></li>
+          }
+          @if (auth.canView('/leave')) {
+          <li><a routerLink="/leave" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors" [title]="leaveToDecide() ? leaveToDecide() + ' leave ' + (leaveToDecide() === 1 ? 'request' : 'requests') + ' awaiting your approval' : 'Personal leave'"><i class="pi pi-user-minus text-slate-400"></i> Leave
+            @if (leaveToDecide()) { <span class="ml-auto min-w-[20px] px-1.5 py-0.5 rounded-full bg-amber-500 text-white text-[10px] font-bold text-center leading-none">{{ leaveToDecide() }}</span> }</a></li>
+          }
+
+          <!-- ORGANIZATION Group -->
+          @if (anyVisible(['/companies', '/departments', '/teams', '/employees', '/skills-matrix', '/calendars'])) {
+          <li class="text-xs font-bold text-slate-400 mt-4 mb-1 px-2 uppercase tracking-wide">Organization</li>
+          }
+          @if (auth.canView('/companies')) {
+          <li><a routerLink="/companies" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-building text-slate-400"></i> Companies</a></li>
+          }
+          @if (auth.canView('/departments')) {
+          <li><a routerLink="/departments" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-sitemap text-slate-400"></i> Departments</a></li>
+          }
+          @if (auth.canView('/teams')) {
+          <li><a routerLink="/teams" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-users text-slate-400"></i> Teams</a></li>
+          }
+          @if (auth.canView('/employees')) {
+          <li><a routerLink="/employees" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-id-card text-slate-400"></i> Employees</a></li>
+          }
+          @if (auth.canView('/skills-matrix')) {
+          <li><a routerLink="/skills-matrix" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-chart-line text-slate-400"></i> Skills Matrix</a></li>
+          }
+          @if (auth.canView('/calendars')) {
+          <li><a routerLink="/calendars" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-calendar text-slate-400"></i> Calendars</a></li>
+          }
+
+          <!-- OPERATIONS Group -->
+          @if (anyVisible(['/capacity', '/reports'])) {
+          <li class="text-xs font-bold text-slate-400 mt-4 mb-1 px-2 uppercase tracking-wide">Operations</li>
+          }
+          @if (auth.canView('/capacity')) {
+          <li><a routerLink="/capacity" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-chart-pie text-slate-400"></i> Capacity</a></li>
+          }
+          @if (auth.canView('/reports')) {
+          <li><a routerLink="/reports" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-chart-bar text-slate-400"></i> Reports</a></li>
+          }
+
+          <!-- PLATFORM Group -->
+          @if (anyVisible(['/requirements/ai-capture', '/administration']) || (auth.canView('/requirements/import-cases') && auth.user()?.canLead)) {
+          <li class="text-xs font-bold text-slate-400 mt-4 mb-1 px-2 uppercase tracking-wide">Platform</li>
+          }
+          @if (auth.canView('/requirements/ai-capture')) {
+          <li><a routerLink="/requirements/ai-capture" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors" title="Turn meeting notes and emails into draft requirements"><i class="pi pi-sparkles text-slate-400"></i> AI Capture</a></li>
+          }
+          @if (auth.canView('/requirements/import-cases') && auth.user()?.canLead) {
+          <li><a routerLink="/requirements/import-cases" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors" title="Turn test cases or use cases into requirements and work items"><i class="pi pi-file-import text-slate-400"></i> Import Test Cases</a></li>
+          }
+          @if (auth.canView('/administration')) {
+          <li><a routerLink="/administration" routerLinkActive="!bg-indigo-50 !text-indigo-700 !font-bold" class="flex items-center gap-3 p-2 rounded text-slate-700 hover:bg-slate-50 transition-colors"><i class="pi pi-cog text-slate-400"></i> Administration</a></li>
+          }
+       </ul>
+       <div class="p-3 border-t border-slate-200 mt-auto">
+         @if (auth.user(); as u) {
+           <div class="flex items-center gap-2 px-1">
+             <div class="w-8 h-8 rounded-full bg-indigo-100 text-indigo-700 flex items-center justify-center text-xs font-bold shrink-0">{{ initials(u.name) }}</div>
+             <div class="min-w-0 flex-1">
+               <div class="text-sm font-bold text-slate-800 truncate">{{ u.name }}@if (u.isAdmin) { <i class="pi pi-shield text-[10px] text-amber-600 ml-1" title="Administrator"></i> }</div>
+               <div class="text-[11px] text-slate-400 truncate">{{ u.email }}</div>
+             </div>
+           </div>
+           @if (u.roles.length > 1) {
+             <label class="block mt-2 px-1 text-[10px] font-bold text-slate-400 uppercase tracking-wide">Acting as
+               <select [value]="u.activeRole?.id" (change)="switchRole($any($event.target).value)" [disabled]="switching"
+                       class="mt-1 w-full px-2 py-1.5 border border-slate-200 rounded text-xs font-bold text-slate-700 bg-white normal-case tracking-normal">
+                 @for (r of u.roles; track r.id) { <option [value]="r.id">{{ r.name }}</option> }
+               </select>
+             </label>
+           } @else if (u.activeRole) {
+             <div class="mt-1 px-1 text-[11px] text-slate-500">Role: <span class="font-bold text-slate-700">{{ u.activeRole.name }}</span></div>
+           }
+           <div class="flex gap-2 mt-2 px-1">
+             <a routerLink="/account" class="flex-1 text-center text-xs font-bold text-slate-600 border border-slate-200 rounded py-1.5 hover:bg-slate-50"><i class="pi pi-user text-[10px]"></i> Account</a>
+             <button (click)="signOut()" class="flex-1 text-xs font-bold text-red-600 border border-slate-200 rounded py-1.5 hover:bg-red-50"><i class="pi pi-sign-out text-[10px]"></i> Sign out</button>
+           </div>
+         }
+       </div>
+    </div>
+
+    <!-- Main Content Area -->
+    <div class="flex-1 overflow-y-auto bg-slate-50" [ngClass]="{'pb-12': !isAuthRoute}">
+      @if (!isAuthRoute && auth.user()?.defaultPassword) {
+        <div class="mx-6 mt-4 px-4 py-2.5 rounded-lg border border-red-200 bg-red-50 text-sm text-red-800 flex items-center gap-3">
+          <i class="pi pi-exclamation-triangle"></i>
+          <span class="flex-1">You're signed in with the default password <strong>admin</strong>. Anyone who knows it can sign in as an administrator.</span>
+          <a routerLink="/account" class="font-bold text-red-700 hover:underline whitespace-nowrap">Change password →</a>
+        </div>
+      }
+      <router-outlet></router-outlet>
+    </div>
+    
+  </div>
+</div>

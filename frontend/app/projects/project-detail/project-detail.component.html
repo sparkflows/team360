@@ -1,0 +1,110 @@
+<div class="project-detail-container">
+  <!-- Loading -->
+  <div class="state-panel" *ngIf="loading()">
+    <i class="pi pi-spin pi-spinner"></i>
+    <p>Loading project…</p>
+  </div>
+
+  <!-- Not found -->
+  <div class="state-panel" *ngIf="!loading() && notFound()">
+    <i class="pi pi-folder-open"></i>
+    <h2>Project not found</h2>
+    <p>There's no project with this ID. It may have been deleted, or it's one of the sample rows in the portfolio.</p>
+    <a routerLink="/projects" class="btn btn-primary-solid">Back to Projects</a>
+  </div>
+
+  <!-- Other error -->
+  <div class="state-panel error" *ngIf="!loading() && loadError() && !project()">
+    <i class="pi pi-exclamation-circle"></i>
+    <h2>Couldn't load project</h2>
+    <p>{{ loadError() }}</p>
+    <a routerLink="/projects" class="btn btn-secondary">Back to Projects</a>
+  </div>
+
+  <ng-container *ngIf="project() as p">
+    <div class="header-breadcrumb">
+      <div class="crumbs">
+        <a routerLink="/projects" class="crumb-link">Projects</a>
+        <ng-container *ngIf="p.companyName"> / {{ p.companyName }}</ng-container>
+        / <span class="badge proj">{{ p.code }}</span> {{ p.name }}
+      </div>
+      <div class="sync-info" *ngIf="p.updatedAt">Updated {{ p.updatedAt | date:'medium' }}</div>
+    </div>
+
+    <div class="project-header">
+      <div class="title-row">
+        <h1>{{ p.name }} <span class="badge critical" *ngIf="tierLabel()">{{ tierLabel() }}</span></h1>
+        <div class="actions">
+          @if (auth.can('Projects', 'edit')) { <button *ngIf="p.status === 'Draft'" class="btn btn-primary-solid" (click)="activate()" [disabled]="activating()">
+            <i class="pi" [ngClass]="activating() ? 'pi-spin pi-spinner' : 'pi-play'"></i> Activate Project
+          </button> }
+          @if (auth.can('Projects', 'edit')) { <a class="btn btn-secondary" [routerLink]="['/projects', p.code, 'edit']"><i class="pi pi-pencil"></i> Edit Project</a> }
+        </div>
+      </div>
+
+      <div class="alert-inline" *ngIf="loadError()">
+        <i class="pi pi-exclamation-circle"></i> {{ loadError() }}
+        <i class="pi pi-times close" (click)="loadError.set(null)"></i>
+      </div>
+
+      <div class="status-banner" [ngClass]="p.status === 'Draft' ? 'draft' : timeline()?.phase">
+        <span class="dot"></span>
+        <ng-container *ngIf="p.status === 'Draft'">Draft · Not yet activated</ng-container>
+        <ng-container *ngIf="p.status !== 'Draft'">
+          <ng-container [ngSwitch]="timeline()?.phase">
+            <ng-container *ngSwitchCase="'not-started'">Active · Kicks off in {{ -timeline()!.elapsedDays! }} day(s)</ng-container>
+            <ng-container *ngSwitchCase="'in-progress'">Active · In progress<span *ngIf="timeline()?.currentSprint"> · Sprint {{ timeline()?.currentSprint }} of {{ timeline()?.totalSprints }}</span></ng-container>
+            <ng-container *ngSwitchCase="'past-due'">Active · Past target completion by {{ -timeline()!.remainingDays! }} day(s)</ng-container>
+            <ng-container *ngSwitchDefault>Active · No schedule set</ng-container>
+          </ng-container>
+        </ng-container>
+      </div>
+      <p class="description" *ngIf="p.description">{{ p.description }}</p>
+      <p class="description muted" *ngIf="!p.description">No description provided.</p>
+
+      <div class="top-metrics">
+        <div class="metric"><i class="pi pi-building"></i><div><label>Operating Company</label><div>{{ p.companyName || '—' }}</div></div></div>
+        <div class="metric"><div class="avatar">{{ initials(p.sponsorName) }}</div><div><label>Executive Sponsor</label><div>{{ p.sponsorName || '—' }}</div></div></div>
+        @if (auth.seesBudgets()) {
+        <div class="metric" [class.warning]="budget()?.level === 'over' || budget()?.level === 'alert'">
+          <i class="pi pi-wallet"></i>
+          <div><label>Spent / Budget</label>
+            <div [class.red-text]="budget()?.level === 'over' || budget()?.level === 'alert'">
+              {{ (p.spent ?? 0) | currency:'USD':'symbol':'1.0-0' }} / {{ p.budget != null ? (p.budget | currency:'USD':'symbol':'1.0-0') : '—' }}
+              <ng-container *ngIf="budget()?.pct != null">({{ budget()!.pct | number:'1.0-1' }}%)</ng-container>
+            </div>
+          </div>
+        </div>
+        }
+        <div class="metric" [class.warning]="timeline()?.phase === 'past-due'">
+          <i class="pi pi-calendar"></i>
+          <div><label>Target Completion</label>
+            <div [class.red-text]="timeline()?.phase === 'past-due'">{{ p.endDate ? (p.endDate | date:'mediumDate') : '—' }}</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="tabs">
+        <a class="tab" routerLinkActive="active" routerLink="overview"><i class="pi pi-th-large"></i> Overview</a>
+        <a class="tab" routerLinkActive="active" routerLink="requirements">Requirements</a>
+        <a class="tab" routerLinkActive="active" routerLink="plan">Plan & Gantt</a>
+        <a class="tab" routerLinkActive="active" routerLink="work-items">Work Items</a>
+        <a class="tab" routerLinkActive="active" routerLink="comments">Comments</a>
+        <a class="tab" routerLinkActive="active" routerLink="milestones">Milestones</a>
+        @if (auth.seesBudgets()) {
+        <a class="tab" routerLinkActive="active" routerLink="budget">Budget & Spend
+          <span *ngIf="budget()?.level === 'alert' || budget()?.level === 'over'" class="badge mini red">Over</span>
+        </a>
+        }
+        <a class="tab" routerLinkActive="active" routerLink="capacity">Teams & Capacity <span class="count">{{ p.teams?.length || 0 }}</span></a>
+        <a class="tab" routerLinkActive="active" routerLink="risks">Risks & Blockers</a>
+        <a class="tab" routerLinkActive="active" routerLink="reports">Reports</a>
+        <a class="tab" routerLinkActive="active" routerLink="audit">Activity</a>
+      </div>
+    </div>
+
+    <div class="content-area">
+      <router-outlet></router-outlet>
+    </div>
+  </ng-container>
+</div>

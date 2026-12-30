@@ -1,0 +1,108 @@
+<div class="w-full pb-24 pt-5 px-6 font-sans text-slate-800 tracking-tight">
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 mb-5 flex items-center justify-between gap-4 flex-wrap">
+    <div class="flex items-center gap-2">
+      <button (click)="go(-1)" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-left text-xs"></i></button>
+      <button (click)="go(1)" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-right text-xs"></i></button>
+      <h1 class="ml-2 text-[16px] font-extrabold">Team timesheets · {{ F.weekLabel(weekStart()) }}</h1>
+      @if (weekStart() !== F.mondayOf(today)) { <button (click)="go('now')" class="ml-1 px-2.5 py-1 rounded-md border border-slate-200 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50">This week</button> }
+    </div>
+    <div class="flex items-center gap-2 text-[12px]">
+      <input [ngModel]="q()" (ngModelChange)="q.set($event)" placeholder="Search people" class="px-2 py-1.5 border border-slate-200 rounded-md w-40">
+      <select [ngModel]="department()" (ngModelChange)="setFilter('department', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All departments</option>
+        @for (d of data()?.departments ?? []; track d) { <option [value]="d">{{ d }}</option> }
+      </select>
+      <select [ngModel]="team()" (ngModelChange)="setFilter('team', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All teams</option>
+        @for (t of data()?.teams ?? []; track t) { <option [value]="t">{{ t }}</option> }
+      </select>
+      <button (click)="exportCsv()" [disabled]="!rows().length" class="px-3 py-1.5 rounded-md border border-slate-200 font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><i class="pi pi-download text-[11px]"></i> CSV</button>
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+  } @else if (loadError()) {
+    <p class="px-4 py-3 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ loadError() }}</p>
+  } @else {
+  <div class="grid grid-cols-4 gap-4 mb-5">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Submitted</div>
+      <div class="text-3xl font-extrabold">{{ kpis().submitted }}<span class="text-[14px] text-slate-400">/{{ kpis().due }}</span></div>
+      <div class="text-[10px] text-slate-500 font-bold">{{ kpis().due ? (kpis().submitted / kpis().due * 100 | number: '1.0-0') : 0 }}% of the timesheets due</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Logged vs capacity</div>
+      <div class="text-3xl font-extrabold">{{ F.hours(kpis().logged) }}<span class="text-[14px] text-slate-400"> / {{ F.hours(kpis().capacity) }}</span></div>
+      <div class="text-[10px] text-slate-500 font-bold">{{ kpis().billablePct }}% billable</div>
+    </div>
+    <a routerLink="/timesheets/manager-approval" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Awaiting approval</div>
+      <div class="text-3xl font-extrabold">{{ counts()['Submitted'] }}</div>
+      <div class="text-[10px] text-indigo-600 font-bold">{{ F.hours(kpis().pendingHours) }} · open inbox →</div>
+    </a>
+    <a routerLink="/timesheets/exceptions" [queryParams]="{ week: weekStart() }" class="border rounded-xl p-4 shadow-sm hover:border-indigo-300" [class]="kpis().flagged ? 'bg-amber-50/40 border-amber-200' : 'bg-white border-slate-200'">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">People with exceptions</div>
+      <div class="text-3xl font-extrabold">{{ kpis().flagged }}</div>
+      <div class="text-[10px] text-slate-500 font-bold">{{ F.hours(kpis().overtime) }} overtime</div>
+    </a>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+    <div class="px-4 pt-3 border-b border-slate-100 flex flex-wrap gap-1">
+      @for (t of statusTabs; track t.key) {
+        <button (click)="setStatus(t.key)" class="px-3 py-2 text-[12px] font-bold border-b-2 -mb-px"
+                [class]="status() === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'">
+          {{ t.label }} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full" [class]="status() === t.key ? 'bg-indigo-50' : 'bg-slate-100'">{{ counts()[t.key] }}</span>
+        </button>
+      }
+    </div>
+    <table class="w-full text-[12px]">
+      <thead>
+        <tr class="text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+          <th class="text-left px-4 py-2">Person</th>
+          @for (i of [0,1,2,3,4,5,6]; track i) { <th class="px-1 py-2 text-center w-12">{{ F.dayHead(F.addDays(weekStart(), i)).dow.slice(0, 2) }}</th> }
+          <th class="px-2 py-2 text-right w-28">Total / standard</th>
+          <th class="px-2 py-2 text-right w-20">Billable</th>
+          <th class="px-2 py-2 w-28">Status</th>
+          <th class="px-4 py-2 w-24 text-right">Exceptions</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        @for (r of rows(); track r.userId) {
+          <tr class="hover:bg-slate-50/60">
+            <td class="px-4 py-2.5">
+              <div class="font-bold text-slate-800">{{ r.userName }}</div>
+              <div class="text-[10px] text-slate-400">{{ orgLabel(r) }}@if (r.manager) { · Mgr: {{ r.manager }} }</div>
+              @if (r.daysOff.length) { <div class="text-[10px] text-amber-700"><i class="pi pi-sun text-[8px]"></i> {{ r.daysOff.join(', ') }} off</div> }
+            </td>
+            @for (h of r.days; track $index) {
+              <td class="px-1 py-2.5 text-center"><span class="inline-block min-w-[30px] px-1 py-0.5 rounded font-bold" [class]="cellClass(h)">{{ h || '·' }}</span></td>
+            }
+            <td class="px-2 py-2.5 text-right">
+              <span class="font-extrabold" [class.text-red-600]="r.totalHours > r.standardHours">{{ F.hours(r.totalHours) }}</span><span class="text-slate-400 text-[11px]"> / {{ F.hours(r.standardHours) }}</span>
+              <div class="mt-1 h-1 bg-slate-100 rounded-full overflow-hidden ml-auto w-20"><div class="h-full rounded-full" [class]="r.totalHours > r.standardHours ? 'bg-red-500' : 'bg-indigo-500'" [style.width.%]="r.standardHours ? r.totalHours / r.standardHours * 100 : (r.totalHours ? 100 : 0)"></div></div>
+            </td>
+            <td class="px-2 py-2.5 text-right text-slate-600 font-bold">{{ r.totalHours ? (r.billableHours / r.totalHours * 100 | number: '1.0-0') + '%' : '—' }}</td>
+            <td class="px-2 py-2.5">
+              @if (r.timesheetId && r.status !== 'Draft') {
+                <a [routerLink]="['/timesheets/manager-approval']" [queryParams]="{ id: r.timesheetId }" class="px-1.5 py-0.5 rounded border text-[10px] font-bold hover:underline" [class]="STATUS_CLASS[r.status]">{{ r.status }}</a>
+              } @else if (r.status === 'Draft' && !r.expected) {
+                <span class="text-[11px] text-slate-400" title="Their role doesn't submit timesheets, or they were off all week">Nothing to submit</span>
+              } @else {
+                <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="STATUS_CLASS[r.status]">{{ r.status === 'Draft' ? 'Not submitted' : r.status }}</span>
+              }
+            </td>
+            <td class="px-4 py-2.5 text-right">
+              @if (r.exceptions) { <a routerLink="/timesheets/exceptions" [queryParams]="{ week: weekStart(), person: r.userId }" class="font-bold text-amber-700 hover:underline">{{ r.exceptions }}</a> }
+              @else { <span class="text-slate-300">0</span> }
+            </td>
+          </tr>
+        } @empty {
+          <tr><td colspan="12" class="py-10 text-center text-slate-400 text-[13px]">Nobody matches these filters.</td></tr>
+        }
+      </tbody>
+    </table>
+  </div>
+  }
+</div>

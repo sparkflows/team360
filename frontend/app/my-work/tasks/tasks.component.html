@@ -1,0 +1,164 @@
+<div class="w-full pb-24 pt-4 px-6 font-sans text-slate-800 tracking-tight">
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading your tasks…</div>
+  } @else if (loadError() && items().length === 0) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Try again</button>
+    </div>
+  } @else {
+
+  <!-- Summary strip -->
+  <div class="grid grid-cols-4 gap-4 mb-5">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Open</div>
+      <div class="text-2xl font-extrabold">{{ counts()['active'] }}</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Estimated work left</div>
+      <div class="text-2xl font-extrabold">{{ F.hours(summary().remaining) }}</div>
+    </div>
+    <div class="bg-white border rounded-xl p-4 shadow-sm" [class]="summary().overdue ? 'border-red-200 bg-red-50/40' : 'border-slate-200'">
+      <div class="text-[9px] font-bold uppercase tracking-widest mb-1" [class]="summary().overdue ? 'text-red-500' : 'text-slate-400'">Overdue</div>
+      <div class="text-2xl font-extrabold" [class.text-red-700]="summary().overdue">{{ summary().overdue }}</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Dependencies</div>
+      <div class="text-[13px] font-bold text-slate-700 mt-1">{{ summary().waiting }} waiting on others</div>
+      <div class="text-[13px] font-bold text-slate-700">{{ summary().blockingOthers }} holding others up</div>
+    </div>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+    <!-- Status tabs -->
+    <div class="px-4 pt-3 border-b border-slate-100 flex flex-wrap gap-1">
+      @for (t of tabs; track t.key) {
+        <button (click)="set('tab', t.key)"
+                class="px-3 py-2 text-[12px] font-bold border-b-2 -mb-px"
+                [class]="tab() === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'">
+          {{ t.label }} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full" [class]="tab() === t.key ? 'bg-indigo-50' : 'bg-slate-100'">{{ counts()[t.key] }}</span>
+        </button>
+      }
+    </div>
+
+    <!-- Filters -->
+    <div class="px-4 py-3 flex flex-wrap items-center gap-2 border-b border-slate-100 text-[12px]">
+      <div class="relative">
+        <i class="pi pi-search absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 text-[11px]"></i>
+        <input [ngModel]="q()" (ngModelChange)="set('q', $event)" placeholder="Search title, code, description"
+               class="pl-7 pr-2 py-1.5 border border-slate-200 rounded-md w-64 focus:outline-none focus:border-indigo-400">
+      </div>
+      <select [ngModel]="project()" (ngModelChange)="set('project', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All projects</option>
+        @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+      </select>
+      <select [ngModel]="priority()" (ngModelChange)="set('priority', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All priorities</option>
+        @for (p of priorities; track p.value) { <option [value]="p.value">{{ p.label }}</option> }
+      </select>
+      <select [ngModel]="sort()" (ngModelChange)="set('sort', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="due">Sort: due date</option>
+        <option value="priority">Sort: priority</option>
+        <option value="updated">Sort: recently updated</option>
+      </select>
+      @if (project() || priority() || q()) {
+        <button (click)="clearFilters()" class="text-indigo-600 font-bold hover:underline">Clear filters</button>
+      }
+      <button (click)="load()" title="Refresh" class="ml-auto w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center">
+        <i class="pi pi-refresh text-xs"></i>
+      </button>
+    </div>
+
+    @if (loadError()) { <p class="px-4 py-2 text-[12px] text-red-600 bg-red-50">{{ loadError() }}</p> }
+
+    @if (rows().length === 0) {
+      <div class="py-14 flex flex-col items-center gap-2 text-slate-400">
+        <i class="pi pi-inbox text-3xl"></i>
+        <p class="text-sm font-medium text-slate-500">
+          @if (items().length === 0) { Nothing is assigned to you yet. } @else { No tasks match these filters. }
+        </p>
+        <a routerLink="/work-items" class="text-xs font-bold text-indigo-600 hover:underline">Browse work items</a>
+      </div>
+    } @else {
+    <table class="w-full text-[12px]">
+      <thead>
+        <tr class="text-left text-[10px] font-bold text-slate-400 uppercase tracking-wider border-b border-slate-100">
+          <th class="px-4 py-2">Task</th>
+          <th class="px-2 py-2 w-24">Priority</th>
+          <th class="px-2 py-2 w-32">Due</th>
+          <th class="px-2 py-2 w-40">Logged / estimate</th>
+          <th class="px-2 py-2 w-36">Status</th>
+          <th class="px-4 py-2 w-32 text-right"></th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        @for (i of rows(); track i.id) {
+          <tr class="align-top hover:bg-slate-50/60" [class.opacity-70]="i.status === 'Done'">
+            <td class="px-4 py-3">
+              <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+                <a [routerLink]="['/work-items/item', i.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ i.code }}</a>
+                <span class="truncate max-w-[220px]">{{ i.projectName || i.projectCode }}</span>
+                <span class="font-medium">{{ i.type }}</span>
+              </div>
+              <a [routerLink]="['/work-items/item', i.code]" class="block mt-0.5 text-[13px] font-bold text-slate-800 hover:text-indigo-700">{{ i.title }}</a>@if (i.team) { <span class="ml-1 px-1.5 py-0.5 rounded border border-violet-200 bg-violet-50 text-[9px] font-bold text-violet-700 align-middle" title="You're on this item's team; it's assigned to someone else">Team</span> }
+              @if (i.waitingOn.length) {
+                <div class="mt-1 text-[11px] text-orange-700"><i class="pi pi-lock text-[9px]"></i> Waiting on
+                  @for (w of i.waitingOn; track w.id; let last = $last) {
+                    <a [routerLink]="['/work-items/item', w.code]" class="font-bold hover:underline">{{ w.code }}</a>@if (!last) {, }
+                  }
+                </div>
+              }
+              @if (i.blocking.length && i.status !== 'Done') {
+                <div class="mt-0.5 text-[11px] text-slate-500"><i class="pi pi-arrow-right text-[9px]"></i> Holding up
+                  @for (w of i.blocking; track w.id; let last = $last) {
+                    <a [routerLink]="['/work-items/item', w.code]" class="font-bold hover:underline">{{ w.code }}</a>@if (!last) {, }
+                  }
+                </div>
+              }
+              @if (logFor() === i.id) {
+                <form (ngSubmit)="log(i)" class="mt-2 flex items-center gap-2">
+                  <app-activity-select class="w-44" [projectId]="i.projectId" [value]="logActivity()" (valueChange)="logActivity.set($event)" [compact]="true" />
+                  <app-duration-input [value]="logHours()" (valueChange)="logHours.set($event)" label="Time"></app-duration-input>
+                  <input name="n" placeholder="Note (optional)" maxlength="500" [ngModel]="logNote()" (ngModelChange)="logNote.set($event)"
+                         class="flex-1 max-w-xs px-2 py-1 border border-slate-300 rounded-md">
+                  <button type="submit" [disabled]="busy() === i.id" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Log today</button>
+                  <button type="button" (click)="logFor.set(null)" class="text-slate-500 font-bold">Cancel</button>
+                </form>
+              }
+              @if (rowError()?.id === i.id) { <p class="mt-1 text-[11px] text-red-600">{{ rowError()!.message }}</p> }
+            </td>
+            <td class="px-2 py-3"><span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="F.priorityClass(i.priority)">{{ F.PRIORITY_LABEL[i.priority] }}</span></td>
+            <td class="px-2 py-3 font-bold text-[11px]" [class]="i.status === 'Done' ? 'text-slate-400' : F.dueClass(i.dueDate)">
+              @if (i.status === 'Done') { Done {{ i.completedAt ? F.shortDate(i.completedAt) : '' }} } @else { {{ F.dueLabel(i.dueDate) ?? 'No due date' }} }
+            </td>
+            <td class="px-2 py-3">
+              <div class="text-[11px] text-slate-600"><strong>{{ F.hours(i.loggedHours) }}</strong> / {{ i.estimateHours != null ? F.hours(i.estimateHours) : '—' }}</div>
+              @if (i.estimateHours) {
+                <div class="mt-1 h-1.5 w-28 bg-slate-100 rounded-full overflow-hidden">
+                  <div class="h-full rounded-full" [class]="(i.loggedHours ?? 0) > i.estimateHours ? 'bg-red-500' : 'bg-indigo-500'" [style.width.%]="progress(i)"></div>
+                </div>
+              }
+            </td>
+            <td class="px-2 py-3">
+              <select [ngModel]="i.status" (ngModelChange)="setStatus(i, $event)" [disabled]="busy() === i.id"
+                      class="px-1.5 py-1 rounded border text-[11px] font-bold" [class]="F.statusClass(i.status)">
+                @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+              </select>
+            </td>
+            <td class="px-4 py-3 text-right whitespace-nowrap">
+              @if (busy() === i.id) { <i class="pi pi-spin pi-spinner text-slate-400 text-xs mr-2"></i> }
+              @if (i.status !== 'Done') {
+                <a [routerLink]="['/my-work/focus']" [queryParams]="{ item: i.code }" title="Focus on this" class="inline-flex w-7 h-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600"><i class="pi pi-bullseye text-[11px]"></i></a>
+                <button (click)="openLog(i)" title="Log time" class="inline-flex w-7 h-7 items-center justify-center rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 ml-1"><i class="pi pi-clock text-[11px]"></i></button>
+              }
+            </td>
+          </tr>
+        }
+      </tbody>
+    </table>
+    }
+  </div>
+  }
+</div>

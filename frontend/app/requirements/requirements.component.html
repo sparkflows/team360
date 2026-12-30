@@ -1,0 +1,248 @@
+<div class="reqs-container bg-slate-50 min-h-screen pb-12">
+  <div class="header-section bg-white border-b border-slate-200 px-8 py-5">
+    <div class="flex justify-between items-center mb-3">
+      <div class="text-[11px] font-bold text-slate-500">Requirements / <strong class="text-slate-800">All requirements</strong></div>
+      <div class="flex items-center gap-3 text-[11px] text-slate-500">
+        <span *ngIf="refreshError" class="text-red-700 font-bold flex items-center gap-1"><i class="pi pi-exclamation-circle"></i> {{ refreshError }}</span>
+        <span *ngIf="loadedAt" [title]="'Last loaded ' + (loadedAt | date:'medium')">Updated {{ syncedAgo }}</span>
+        <button (click)="refresh()" [disabled]="loading || refreshing" title="Reload requirements" aria-label="Refresh"
+                class="w-7 h-7 bg-white border border-slate-200 rounded-md text-slate-500 hover:text-indigo-700 cursor-pointer flex items-center justify-center disabled:opacity-60 disabled:cursor-default">
+          <i class="pi pi-sync text-[11px]" [class.pi-spin]="loading || refreshing"></i>
+        </button>
+      </div>
+    </div>
+
+    <div class="flex items-center justify-between gap-4 flex-wrap">
+      <div class="flex items-center gap-4">
+        <h1 class="text-3xl font-bold text-slate-900 m-0">Requirements</h1>
+        <div class="bg-indigo-50 text-indigo-700 text-xs font-bold px-3 py-1.5 rounded-lg border border-indigo-100" *ngIf="!loading">{{ kpis.total }} total</div>
+      </div>
+      <div class="flex items-center gap-3">
+         <button (click)="exportCsv()" [disabled]="loading || !visible.length"
+                 [title]="filtersActive ? 'Exports the ' + visible.length + ' filtered requirement(s)' : 'Exports all requirements'"
+                 class="bg-slate-50 border border-slate-200 text-slate-700 px-4 py-2 rounded-md text-xs font-bold flex items-center gap-2 shadow-sm hover:bg-slate-100 cursor-pointer disabled:opacity-50 disabled:cursor-default">
+           <i class="pi pi-download"></i> Export CSV<ng-container *ngIf="filtersActive"> ({{ visible.length }})</ng-container>
+         </button>
+         @if (auth.can('Requirements', 'create')) { <button routerLink="import" title="Create requirements from an Excel or CSV file" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-md text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer hover:bg-slate-50"><i class="pi pi-file-excel"></i> Import</button> }
+         @if (auth.can('Requirements', 'create')) { <button routerLink="ai-capture" class="bg-indigo-50 border border-indigo-200 text-indigo-700 px-4 py-2 rounded-md text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer hover:bg-indigo-100"><i class="pi pi-sparkles"></i> AI Capture</button> }
+         @if (auth.user()?.canLead) {
+         @if (auth.can('Requirements', 'create')) { <button routerLink="import-cases" class="bg-white border border-slate-300 text-slate-700 px-4 py-2 rounded-md text-xs font-bold flex items-center gap-2 shadow-sm cursor-pointer hover:bg-slate-50" title="Turn test cases or use cases into requirements and work items"><i class="pi pi-file-import"></i> Import test cases</button> }
+         }
+         @if (auth.can('Requirements', 'create')) { <button routerLink="create" class="bg-indigo-800 border-none text-white px-5 py-2 rounded-md text-xs font-bold flex items-center gap-2 shadow-md hover:bg-indigo-900 cursor-pointer"><i class="pi pi-plus-circle text-[13px]"></i> New Requirement</button> }
+      </div>
+    </div>
+  </div>
+
+  <div class="px-8 mt-6">
+    <!-- KPIs (computed from all requirements, not the current filter) -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6 mb-8">
+
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm">
+        <div class="flex justify-between items-start mb-2">
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Total requirements</span>
+          <div class="w-7 h-7 rounded bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-700"><i class="pi pi-list"></i></div>
+        </div>
+        <div class="flex items-end gap-2 mb-2 mt-4">
+          <span class="text-4xl font-bold text-slate-900 leading-none">{{ loading ? '—' : kpis.total }}</span>
+          <span *ngIf="kpis.approvedPct != null" class="text-[11px] font-bold text-emerald-600 pb-1">{{ kpis.approvedPct | number:'1.0-0' }}% approved</span>
+        </div>
+        <div class="text-[11px] text-slate-500 font-medium mt-6 pt-2 border-t border-slate-100 flex flex-wrap gap-x-1">
+          <ng-container *ngFor="let s of kpis.byStatus; let last = last">
+            <a class="cursor-pointer hover:text-indigo-700" (click)="setFilter('status', s.status)">{{ s.count }} {{ s.status }}</a><span *ngIf="!last">•</span>
+          </ng-container>
+          <span *ngIf="!kpis.byStatus.length">None yet</span>
+        </div>
+      </div>
+
+      <div class="bg-white border rounded-xl p-5 shadow-sm" [ngClass]="kpis.openBlockers ? 'border-red-200' : 'border-slate-200'">
+        <div class="flex justify-between items-start mb-2">
+          <span class="text-[11px] font-bold uppercase tracking-wider" [ngClass]="kpis.openBlockers ? 'text-red-700' : 'text-slate-500'">Open P0 blockers</span>
+          <div class="w-7 h-7 rounded border flex items-center justify-center"
+               [ngClass]="kpis.openBlockers ? 'bg-red-50 border-red-100 text-red-700' : 'bg-slate-50 border-slate-100 text-slate-400'"><i class="pi pi-exclamation-triangle"></i></div>
+        </div>
+        <div class="flex items-end gap-2 mb-2 mt-4">
+          <span class="text-4xl font-bold leading-none" [ngClass]="kpis.openBlockers ? 'text-red-700' : 'text-slate-900'">{{ loading ? '—' : kpis.openBlockers }}</span>
+          <a *ngIf="kpis.openBlockers" class="text-[11px] font-bold text-red-700 pb-1 cursor-pointer hover:underline" (click)="showOpenBlockers()">View P0s</a>
+        </div>
+        <div class="text-[11px] font-medium mt-6 pt-2 border-t border-slate-100" [ngClass]="kpis.openBlockers ? 'text-red-600' : 'text-slate-500'">
+          <ng-container *ngIf="kpis.openBlockers; else noBlockers">In {{ kpis.blockerProjects.join(', ') }} · Draft or In Review</ng-container>
+          <ng-template #noBlockers>No P0 requirements waiting</ng-template>
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute h-1 bg-slate-200 bottom-0 left-0 right-0"></div>
+        <div class="absolute h-1 bottom-0 left-0" [ngClass]="kpis.verifiedPct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'" [style.width.%]="kpis.verifiedPct ?? 0"></div>
+        <div class="flex justify-between items-start mb-2">
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Criteria verified</span>
+          <div class="w-7 h-7 rounded bg-cyan-50 border border-cyan-100 flex items-center justify-center text-cyan-700"><i class="pi pi-verified"></i></div>
+        </div>
+        <div class="flex items-end gap-2 mb-2 mt-4">
+          <span class="text-4xl font-bold text-slate-900 leading-none">{{ kpis.verifiedPct != null ? (kpis.verifiedPct | number:'1.0-0') + '%' : '—' }}</span>
+          <span class="text-[11px] font-bold text-slate-400 pb-1 ml-auto">{{ kpis.verifiedCriteria }} / {{ kpis.totalCriteria }} criteria</span>
+        </div>
+        <div class="text-[11px] text-slate-500 font-medium mt-6 pt-2 border-t border-slate-100">
+          {{ kpis.fullyVerified }} fully verified · {{ kpis.withCriteria }} of {{ kpis.total }} have criteria
+        </div>
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl p-5 shadow-sm relative overflow-hidden">
+        <div class="absolute h-1 bg-slate-200 bottom-0 left-0 right-0"></div>
+        <div class="absolute h-1 bottom-0 left-0" [ngClass]="decomposition?.pct === 100 ? 'bg-emerald-600' : 'bg-indigo-600'" [style.width.%]="decomposition?.pct ?? 0"></div>
+        <div class="flex justify-between items-start mb-2">
+          <span class="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Decomposition coverage</span>
+          <div class="w-7 h-7 rounded bg-indigo-50 border border-indigo-100 flex items-center justify-center text-indigo-700"><i class="pi pi-sitemap"></i></div>
+        </div>
+        <div class="flex items-end gap-2 mb-2 mt-4">
+          <span class="text-4xl font-bold text-slate-900 leading-none">{{ decomposition?.pct != null ? (decomposition!.pct | number:'1.0-0') + '%' : '—' }}</span>
+          <span *ngIf="decomposition" class="text-[11px] font-bold text-slate-400 pb-1 ml-auto">{{ decomposition.decomposed }} / {{ decomposition.approved }} approved</span>
+        </div>
+        <div class="text-[11px] text-slate-500 font-medium mt-6 pt-2 border-t border-slate-100">
+          <ng-container *ngIf="decomposition; else noWi">
+            <ng-container *ngIf="decomposition.approved; else noneApproved">Approved requirements with work items · {{ decomposition.linkedItems }} linked items</ng-container>
+            <ng-template #noneApproved>No approved requirements yet</ng-template>
+          </ng-container>
+          <ng-template #noWi>Work items couldn't be loaded</ng-template>
+        </div>
+      </div>
+    </div>
+
+    <!-- Toolbar -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm mb-6">
+      <div class="p-3 px-4 border-b border-slate-100 bg-slate-50/50 rounded-t-xl relative">
+        <i class="pi pi-search absolute left-8 top-[22px] text-slate-400 text-sm"></i>
+        <input #searchBox type="search" [ngModel]="filters.search" (ngModelChange)="setFilter('search', $event)" aria-label="Search requirements"
+               class="w-full bg-white border border-slate-200 rounded-lg py-2 pl-10 pr-10 text-[12px] font-medium placeholder-slate-400 focus:outline-indigo-500 shadow-sm"
+               placeholder="Search by code, title, project, company, requester, or criteria… (press / to focus)" />
+        <i *ngIf="filters.search" class="pi pi-times absolute right-8 top-[22px] text-slate-400 text-xs cursor-pointer hover:text-slate-700"
+           (click)="setFilter('search', ''); searchBox.focus()" title="Clear search"></i>
+        <div *ngIf="!filters.search" class="absolute right-7 top-[18px] bg-slate-100 text-[10px] font-bold text-slate-400 border border-slate-200 px-2 py-0.5 rounded">/</div>
+      </div>
+      <div class="p-3 px-4 flex items-center justify-between gap-3 flex-wrap text-[11px] font-bold text-slate-600">
+        <div class="flex items-center gap-3 flex-wrap">
+          <select class="filter" [class.set]="filters.company" [ngModel]="filters.company" (ngModelChange)="setFilter('company', $event)" aria-label="Filter by company">
+            <option value="">Company: All</option>
+            <option *ngFor="let c of companyOptions" [value]="c">{{ c }}</option>
+          </select>
+          <select class="filter" [class.set]="filters.project" [ngModel]="filters.project" (ngModelChange)="setFilter('project', $event)" aria-label="Filter by project">
+            <option value="">Project: All</option>
+            <option *ngFor="let p of projectOptions" [value]="p.code">{{ p.name }} ({{ p.code }})</option>
+          </select>
+          <select class="filter" [class.set]="filters.status" [ngModel]="filters.status" (ngModelChange)="setFilter('status', $event)" aria-label="Filter by stage">
+            <option value="">Stage: All</option>
+            <option [value]="OPEN_STAGE">Open (Draft + In Review)</option>
+            <option *ngFor="let s of statusOptions" [value]="s">{{ s }}</option>
+          </select>
+          <select class="filter" [class.set]="filters.priority" [ngModel]="filters.priority" (ngModelChange)="setFilter('priority', $event)" aria-label="Filter by priority">
+            <option value="">Priority: All</option>
+            <option *ngFor="let p of priorityOptions" [value]="p.value">{{ p.label }}</option>
+          </select>
+          <select class="filter" [class.set]="filters.source" [ngModel]="filters.source" (ngModelChange)="setFilter('source', $event)" aria-label="Filter by requester">
+            <option value="">Requested by: All</option>
+            <option *ngFor="let s of sourceOptions" [value]="s">{{ s }}</option>
+            <option *ngIf="hasNoSource" [value]="NO_SOURCE">Not specified</option>
+          </select>
+        </div>
+        <div class="flex items-center gap-4">
+          <button (click)="clearFilters()" [disabled]="!filtersActive"
+                  class="bg-transparent border-none text-indigo-600 font-bold text-[11px] cursor-pointer flex items-center gap-1.5 disabled:text-slate-300 disabled:cursor-default">
+            <i class="pi pi-filter-slash"></i> Clear
+          </button>
+          <button (click)="copyLink()" title="Copy a link to this filtered view"
+                  class="bg-transparent border-none text-indigo-600 font-bold text-[11px] cursor-pointer flex items-center gap-1.5 hover:underline">
+            <i class="pi" [ngClass]="linkCopied ? 'pi-check' : 'pi-link'"></i> {{ linkCopied ? 'Link copied' : 'Copy link' }}
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Data Table -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm mb-12">
+      <table class="w-full text-left border-collapse text-[12px]">
+         <thead>
+            <tr class="bg-slate-50 border-b border-slate-200 rounded-t-xl">
+               <th class="py-3.5 px-4 w-12 text-center"><input type="checkbox" class="w-3.5 h-3.5 mt-1 opacity-60 rounded" /></th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest w-28">SPEC ID</th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest">SPECIFICATION TITLE & SCOPE</th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest w-48">ENTITY / PROJECT</th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest w-40">ORIGIN</th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest w-36">PRIORITY</th>
+               <th class="py-3.5 px-4 text-[10px] font-bold text-slate-500 uppercase tracking-widest w-32">STAGE</th>
+            </tr>
+         </thead>
+         <tbody>
+            <tr *ngIf="loading"><td colspan="7" class="py-10 px-4 text-center text-[12px] text-slate-500"><i class="pi pi-spin pi-spinner mr-2"></i> Loading requirements…</td></tr>
+            <tr *ngIf="!loading && loadError"><td colspan="7" class="py-10 px-4 text-center text-[12px] text-red-700"><i class="pi pi-exclamation-circle mr-2"></i> {{ loadError }}</td></tr>
+            <tr *ngIf="!loading && !loadError && requirements.length && !visible.length">
+               <td colspan="7" class="py-10 px-4 text-center text-[12px] text-slate-500">
+                  No requirements match these filters. <a (click)="clearFilters()" class="text-indigo-700 font-bold cursor-pointer ml-1">Clear filters</a>
+               </td>
+            </tr>
+            <tr *ngIf="!loading && !loadError && !requirements.length">
+               <td colspan="7" class="py-10 px-4 text-center text-[12px] text-slate-500">
+                  No requirements yet. @if (auth.can('Requirements', 'create')) { <a routerLink="create" class="text-indigo-700 font-bold no-underline ml-1">Create the first one</a> }
+               </td>
+            </tr>
+            <tr *ngFor="let req of visible" class="border-b border-slate-100 hover:bg-slate-50/50 cursor-pointer"
+                [style.background]="req.id === justCreated ? '#eef2ff' : null">
+               <td class="py-5 px-4 text-center align-top pt-6">
+                  <input type="checkbox" class="w-4 h-4 text-indigo-600 border-slate-300 rounded cursor-pointer mt-1" />
+               </td>
+               <td class="py-5 px-4 align-top" [routerLink]="req.link">
+                  <div class="flex flex-col gap-1.5 items-start mt-0.5">
+                     <span class="font-bold text-indigo-700 text-xs">{{ req.id }}</span>
+                  </div>
+               </td>
+               <td class="py-5 px-4 align-top" [routerLink]="req.link">
+                  <div class="font-bold text-slate-900 mb-1.5 max-w-xl text-[13px] hover:text-indigo-700">{{ req.title }}</div>
+                  <div class="text-[11px] text-slate-500 font-medium max-w-xl pr-8 leading-snug whitespace-pre-line line-clamp-3" [title]="req.desc">{{ req.desc }}</div>
+               </td>
+               <td class="py-5 px-4 align-top" [routerLink]="req.link">
+                  <div class="text-[11px] font-bold text-slate-800 mb-1 mt-0.5">{{ req.entity }}</div>
+                  <div class="text-[10px] font-medium text-slate-500">{{ req.dept }}</div>
+               </td>
+               <td class="py-5 px-4 align-top">
+                  <div class="text-[11px] text-slate-700 font-medium mt-0.5">{{ req.origin }}</div>
+               </td>
+               <td class="py-5 px-4 align-top">
+                  <div class="inline-block text-[10px] font-bold px-2.5 py-1.5 rounded items-center gap-1.5"
+                       [class.bg-red-50]="req.priority.includes('P0')" [class.text-red-700]="req.priority.includes('P0')" [class.border-red-100]="req.priority.includes('P0')"
+                       [class.bg-indigo-50]="req.priority.includes('P1')" [class.text-indigo-700]="req.priority.includes('P1')" [class.border-indigo-100]="req.priority.includes('P1')"
+                       [class.bg-slate-100]="req.priority.includes('P2')" [class.text-slate-700]="req.priority.includes('P2')"
+                       [class.border]="true">
+                     <div class="w-1.5 h-1.5 rounded-full inline-block mb-0.5 mr-1"
+                        [class.bg-red-600]="req.priority.includes('P0')"
+                        [class.bg-indigo-600]="req.priority.includes('P1')"
+                        [class.bg-slate-400]="req.priority.includes('P2')"></div>
+                     {{ req.priority.replace('P0 ', 'P0\n').replace('P1 ', 'P1 ').replace('P2 ', 'P2 ') }}
+                     <!-- Simple replace logic in template could be problematic but we format directly in ts or just render -->
+                     <!-- Actually let's just render the string as they show on 2 lines with flex-col if needed, but the mockup just shows 'P0 Blocker' on 2 lines -->
+                  </div>
+               </td>
+               <td class="py-5 px-4 align-top">
+                  <div class="inline-flex items-center gap-1.5 text-[10px] font-bold px-2.5 py-1 rounded"
+                       [class.text-indigo-800]="req.status === 'Approved' || req.status === 'In Review' || req.status === 'AR Review' || req.status === 'In Analysis'"
+                       [class.bg-indigo-100]="req.status === 'In Review' || req.status === 'AR Review'"
+                       [class.bg-indigo-50]="req.status === 'Approved'"
+                       [class.bg-slate-100]="req.status === 'Draft' || req.status === 'In Analysis' || req.status === 'Declined'"
+                       [class.text-slate-700]="req.status === 'Draft' || req.status === 'Declined'">
+                     <div class="w-1.5 h-1.5 rounded-full"
+                        [class.bg-indigo-600]="req.status === 'Approved' || req.status === 'In Review' || req.status === 'AR Review'"
+                        [class.bg-slate-400]="req.status === 'Draft' || req.status === 'In Analysis' || req.status === 'Declined'"></div>
+                     {{ req.status }}
+                  </div>
+                  <div *ngIf="req.raw.acceptanceCriteria?.length" class="text-[10px] font-bold mt-1.5"
+                       [ngClass]="(req.raw.verifiedCount ?? 0) === req.raw.acceptanceCriteria!.length ? 'text-emerald-700' : 'text-slate-400'">
+                     <i class="pi pi-check-square text-[9px]"></i> {{ req.raw.verifiedCount ?? 0 }}/{{ req.raw.acceptanceCriteria!.length }} verified
+                  </div>
+               </td>
+            </tr>
+         </tbody>
+      </table>
+      
+      <div *ngIf="!loading && requirements.length" class="px-5 py-3 bg-slate-50 border-t border-slate-200 text-[11px] font-medium text-slate-500 rounded-b-xl">
+         Showing <strong>{{ visible.length }}</strong> of <strong>{{ requirements.length }}</strong> requirement{{ requirements.length === 1 ? '' : 's' }}
+      </div>
+    </div>
+  </div>
+</div>

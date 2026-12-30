@@ -1,0 +1,56 @@
+@if (!readonly()) {
+<div class="drop" [class.over]="dragOver()" [class.busy]="busy()"
+     (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+  <input #fileInput type="file" multiple hidden (change)="onPicked($event)" />
+  <i class="pi" [ngClass]="busy() ? 'pi-spin pi-spinner' : 'pi-cloud-upload'"></i>
+  <div class="txt">
+    <button type="button" class="link" (click)="pick()" [disabled]="busy()">Choose files</button>,
+    drag them here, or <strong>paste a screenshot</strong> (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>)
+    <div class="limits">Images, PDFs, documents and other files · up to {{ maxMb }} MB each · {{ maxCount }} per requirement</div>
+  </div>
+</div>
+}
+
+<div class="error" *ngIf="error()"><i class="pi pi-exclamation-circle"></i> {{ error() }}</div>
+<div class="loading" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading attachments…</div>
+
+<ul class="files" *ngIf="items().length">
+  <li *ngFor="let i of items(); trackBy: trackKey" [class.removing]="i.removing">
+    <button type="button" class="thumb" (click)="open(i)" [title]="isImage(i) ? 'View ' + i.name : 'Download ' + i.name" [disabled]="i.removing">
+      <img *ngIf="i.thumb && isImage(i); else fileIcon" [src]="i.thumb" [alt]="i.name" />
+      <ng-template #fileIcon><i class="pi" [ngClass]="icon(i)"></i></ng-template>
+    </button>
+    <div class="info">
+      <button type="button" class="name" (click)="open(i)" [disabled]="i.removing">{{ i.name }}</button>
+      <div class="meta">
+        {{ size(i.size) }}
+        <span *ngIf="i.file" class="tag new">Not saved yet</span>
+        <span *ngIf="i.removing" class="tag del">Removed on save</span>
+        <ng-container *ngIf="i.saved && !i.removing"> · {{ i.saved.uploadedByName || 'Someone' }}, {{ i.saved.createdAt | date:'mediumDate' }}</ng-container>
+      </div>
+    </div>
+    <div class="acts">
+      <ng-container *ngIf="confirmKey() === i.key; else normal">
+        <span class="ask">Delete?</span>
+        <button type="button" class="btn danger" (click)="confirmDelete(i)" [disabled]="busy()">Delete</button>
+        <button type="button" class="btn" (click)="confirmKey.set(null)" [disabled]="busy()">Cancel</button>
+      </ng-container>
+      <ng-template #normal>
+        <button *ngIf="i.removing" type="button" class="icon" (click)="undoRemove(i)" title="Keep this file" aria-label="Keep this file"><i class="pi pi-undo"></i></button>
+        <ng-container *ngIf="!i.removing">
+          <button type="button" class="icon" (click)="download(i)" title="Download" aria-label="Download"><i class="pi pi-download"></i></button>
+          @if (!readonly()) { <button type="button" class="icon del" (click)="remove(i)" [disabled]="busy()" title="Remove" aria-label="Remove"><i class="pi pi-trash"></i></button> }
+        </ng-container>
+      </ng-template>
+    </div>
+  </li>
+</ul>
+
+<div class="viewer" *ngIf="viewing() as v" (click)="closeViewer()" role="dialog" aria-modal="true" [attr.aria-label]="v.name">
+  <div class="bar" (click)="$event.stopPropagation()">
+    <span>{{ v.name }}</span>
+    <button type="button" (click)="download(v)" title="Download"><i class="pi pi-download"></i></button>
+    <button type="button" (click)="closeViewer()" title="Close (Esc)"><i class="pi pi-times"></i></button>
+  </div>
+  <img [src]="v.thumb" [alt]="v.name" (click)="$event.stopPropagation()" />
+</div>

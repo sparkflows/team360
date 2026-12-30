@@ -1,0 +1,9 @@
+// Shared look comes from work-item-import.component.scss; only the requirement-specific bits here.
+:host { display: block; padding: 20px 16px 48px; box-sizing: border-box; }
+.crumb { font-size: 11px; font-weight: 700; color: #64748b; margin-bottom: 4px; a { color: #4f46e5; text-decoration: none; } }
+.txt { padding: 7px 9px; border: 1px solid #cbd5e1; border-radius: 8px; font-size: 13px; font-family: inherit; color: #0f172a; width: 100%; box-sizing: border-box;
+  font-weight: 400; &:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.15); } }
+.ac { min-width: 220px; max-width: 360px; font-size: 11px; color: #475569;
+  ol { margin: 0; padding-left: 16px; line-height: 1.4; list-style: decimal; }
+  ol:not(.all) li:nth-child(n+3) { display: none; }
+  a { color: #4f46e5; font-weight: 600; cursor: pointer; font-size: 11px; } }

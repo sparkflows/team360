@@ -1,0 +1,76 @@
+<div class="px-6 py-4">
+  <div class="flex justify-between items-center mb-6">
+    <div>
+      <h1 class="text-2xl font-bold m-0 text-slate-800">Roles & Permissions</h1>
+      <p class="text-slate-500 m-0">Configure role templates and map global feature access matrices.</p>
+    </div>
+    <div class="flex gap-2">
+      <p-button label="Create Role" icon="pi pi-plus"></p-button>
+    </div>
+  </div>
+
+  <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+    <!-- Roles List -->
+    <div class="lg:col-span-1 card p-4 border border-slate-200 rounded-lg bg-white">
+       <span class="p-input-icon-left w-full mb-4">
+          <i class="pi pi-search"></i>
+          <input pInputText type="text" placeholder="Search roles..." class="w-full" />
+       </span>
+
+       <div class="flex flex-col gap-2">
+         <div *ngFor="let role of roles; let first = first" 
+              class="p-3 border rounded-lg cursor-pointer transition-colors"
+              [ngClass]="first ? 'border-primary bg-indigo-50 text-primary' : 'border-slate-200 hover:border-slate-300 bg-white'">
+            <div class="font-bold mb-1">{{role.name}}</div>
+            <div class="text-xs text-slate-500 mb-2">{{role.description}}</div>
+            <div class="flex justify-between text-xs font-semibold text-slate-600">
+              <span><i class="pi pi-users text-xs mr-1"></i> {{role.users}}</span>
+              <span><i class="pi pi-check-square text-xs mr-1 text-slate-400"></i> {{role.permissions}} perms</span>
+            </div>
+         </div>
+       </div>
+    </div>
+
+    <!-- Permission Matrix Panel -->
+    <div class="lg:col-span-2 card p-4 border border-slate-200 rounded-lg bg-white">
+       <div class="flex justify-between items-center mb-6 border-b pb-4">
+         <div>
+           <h2 class="text-xl font-bold m-0 text-slate-800">Super Admin</h2>
+           <span class="text-sm px-2 py-1 mt-2 inline-block bg-green-100 text-green-700 font-semibold rounded">Active Role</span>
+         </div>
+         <div class="flex gap-2">
+           <p-button label="Export Matrix" icon="pi pi-download" severity="secondary" outlined="true" size="small"></p-button>
+           <p-button label="Edit Permissions" icon="pi pi-file-edit" size="small"></p-button>
+         </div>
+       </div>
+       
+       <div class="overflow-x-auto">
+         <table class="w-full text-left border-collapse text-sm">
+           <thead>
+             <tr class="bg-slate-50 border-y border-slate-200">
+               <th class="p-3 font-semibold text-slate-600">Module Area</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">View</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">Create</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">Edit</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">Delete</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">Assign</th>
+               <th class="p-3 font-semibold text-slate-600 text-center">Approve</th>
+             </tr>
+           </thead>
+           <tbody>
+             <!-- Rows -->
+             <tr class="border-b border-slate-100 hover:bg-slate-50" *ngFor="let area of ['Users', 'Customers', 'Projects', 'Requirements', 'Work Items', 'Timesheets', 'Reports', 'Administration']">
+               <td class="p-3 font-medium text-slate-700">{{area}}</td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+               <td class="p-3 text-center"><i class="pi pi-check text-green-500"></i></td>
+             </tr>
+           </tbody>
+         </table>
+       </div>
+    </div>
+  </div>
+</div>

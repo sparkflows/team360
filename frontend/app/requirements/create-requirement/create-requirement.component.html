@@ -1,0 +1,104 @@
+<div class="page">
+  <div class="crumbs">
+    <a routerLink="/requirements">Requirements</a> /
+    <ng-container *ngIf="original() as o; else newCrumb"><a [routerLink]="['/requirements', o.code]">{{ o.code }}</a> / <strong>Edit</strong></ng-container>
+    <ng-template #newCrumb><strong>New requirement</strong></ng-template>
+  </div>
+
+  <div class="card">
+    <h1>{{ editId ? 'Edit ' + (original()?.code ?? 'requirement') : 'New requirement' }}</h1>
+    <p class="lead" *ngIf="!editId">Describe what's needed and how you'll know it's done. You can save a draft and finish it later.</p>
+    <p class="lead" *ngIf="editId && original() as o">Stage: <strong>{{ o.status }}</strong>. Change the stage from the requirement page; edits keep it as is.</p>
+
+    <div class="alert" *ngIf="error()"><i class="pi pi-exclamation-circle"></i> {{ error() }}</div>
+
+    <div class="loading" *ngIf="loadingOriginal()"><i class="pi pi-spin pi-spinner"></i> Loading requirement…</div>
+
+    <form *ngIf="!loadingOriginal() && (!editId || original())" (ngSubmit)="save('In Review')" novalidate>
+      <div class="field">
+        <label for="title">Title <span class="req">*</span></label>
+        <input id="title" name="title" type="text" maxlength="200" [(ngModel)]="form.title" [class.invalid]="titleError"
+               placeholder="e.g. Ingest card transactions at 250k requests/sec" autofocus />
+        <div class="err" *ngIf="titleError">{{ titleError }}</div>
+      </div>
+
+      <div class="row">
+        <div class="field">
+          <label for="project">Project <span class="req">*</span></label>
+          <select id="project" name="project" [(ngModel)]="form.projectId" [disabled]="projectsLoading()" [class.invalid]="projectError">
+            <option [ngValue]="null" disabled>{{ projectsLoading() ? 'Loading…' : (projects().length ? 'Select a project' : 'No projects yet') }}</option>
+            <option *ngFor="let p of projects()" [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option>
+          </select>
+          <div class="err" *ngIf="projectError">{{ projectError }}</div>
+          <div class="hint" *ngIf="!projectsLoading() && !projects().length"><a routerLink="/projects/create">Create a project</a> first.</div>
+        </div>
+
+        <div class="field">
+          <label>Priority</label>
+          <div class="segmented" role="radiogroup" aria-label="Priority">
+            <button type="button" *ngFor="let p of priorities" role="radio" [attr.aria-checked]="form.priority === p.value"
+                    [class.on]="form.priority === p.value" [ngClass]="'p-' + p.value" [title]="p.hint"
+                    (click)="form.priority = p.value">{{ p.value }}</button>
+          </div>
+          <div class="hint">{{ priorityHint }}</div>
+        </div>
+      </div>
+
+      <div class="field">
+        <label for="desc">Description</label>
+        <app-markdown-editor name="desc" inputId="desc" [(ngModel)]="form.description" [allowFiles]="true"
+                             placeholder="What problem does this solve, and for whom? Markdown is supported."
+                             (files)="attachments()?.addFiles($event)"></app-markdown-editor>
+      </div>
+
+      <div class="field">
+        <label>Acceptance criteria</label>
+        <div class="criteria">
+          <div class="crit" *ngFor="let c of form.criteria; let i = index; trackBy: trackByIndex">
+            <span class="num">{{ i + 1 }}</span>
+            <input type="text" [name]="'crit' + i" maxlength="500" [(ngModel)]="form.criteria[i]"
+                   placeholder="e.g. No messages are lost when a broker restarts"
+                   (keydown.enter)="$event.preventDefault(); addCriterion()" />
+            <button type="button" class="icon" (click)="removeCriterion(i)" title="Remove" aria-label="Remove criterion"><i class="pi pi-times"></i></button>
+          </div>
+        </div>
+        <button type="button" class="link" (click)="addCriterion()"><i class="pi pi-plus"></i> Add criterion</button>
+      </div>
+
+      <div class="field">
+        <label>Attachments <span class="opt">(screenshots, images or files)</span></label>
+        <app-req-attachments mode="staged" [requirementId]="original()?.id ?? null"></app-req-attachments>
+      </div>
+
+      <details class="more">
+        <summary>More details <span>(optional)</span></summary>
+        <div class="row">
+          <div class="field">
+            <label for="source">Requested by</label>
+            <input id="source" name="source" type="text" maxlength="200" [(ngModel)]="form.source" placeholder="Customer, team or person" />
+          </div>
+          <div class="field">
+            <label for="target">Target date</label>
+            <input id="target" name="target" type="date" [(ngModel)]="form.targetDate" />
+          </div>
+        </div>
+      </details>
+
+      <div class="actions">
+        <button type="button" class="btn ghost" (click)="cancel()" [disabled]="!!saving()">Cancel</button>
+        <span class="spacer"></span>
+        <ng-container *ngIf="!editId">
+          <button type="button" class="btn secondary" (click)="save('Draft')" [disabled]="!!saving()">
+            <i class="pi pi-spin pi-spinner" *ngIf="saving() === 'Draft'"></i> Save as draft
+          </button>
+          <button type="submit" class="btn primary" [disabled]="!!saving()">
+            <i class="pi" [ngClass]="saving() === 'In Review' ? 'pi-spin pi-spinner' : 'pi-send'"></i> Submit for review
+          </button>
+        </ng-container>
+        <button *ngIf="editId" type="submit" class="btn primary" [disabled]="!!saving()">
+          <i class="pi" [ngClass]="saving() ? 'pi-spin pi-spinner' : 'pi-check'"></i> Save changes
+        </button>
+      </div>
+    </form>
+  </div>
+</div>

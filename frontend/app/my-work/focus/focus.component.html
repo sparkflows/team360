@@ -1,0 +1,209 @@
+<div class="w-full pb-24 pt-4 px-6 font-sans text-slate-800 tracking-tight">
+
+  <!-- A timer running on a different item than the one shown -->
+  @if (timer() && !timerOnThis() && !loading()) {
+    <div class="mb-4 px-4 py-2.5 rounded-lg bg-indigo-50 border border-indigo-200 flex items-center gap-3 text-[12px]">
+      <i class="pi pi-stopwatch text-indigo-600"></i>
+      <span>Timer running on <button (click)="select(timer()!.code)" class="font-bold text-indigo-700 hover:underline">{{ timer()!.code }} {{ timer()!.title }}</button></span>
+      <span class="font-mono font-bold text-indigo-700">{{ clock(elapsedMs()) }}</span>
+      <button (click)="stopAndLog()" [disabled]="busy() === 'timer'" class="ml-auto px-2.5 py-1 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Stop &amp; log {{ F.hours(timerHours()) }}</button>
+      <button (click)="discardTimer()" class="px-2 py-1 font-bold text-slate-500 hover:text-slate-700">Discard</button>
+    </div>
+  }
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading…</div>
+  } @else if (loadError()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+    </div>
+  } @else if (!item()) {
+    <div class="mt-16 flex flex-col items-center gap-2 text-slate-400">
+      <i class="pi pi-bullseye text-3xl"></i>
+      <p class="text-sm font-medium text-slate-500">
+        @if (open().length) { Pick something to focus on. } @else { Nothing is assigned to you, so there's nothing to focus on yet. }
+      </p>
+      @if (open().length) {
+        <select (change)="select($any($event.target).value)" class="mt-2 px-2 py-1.5 border border-slate-200 rounded-md bg-white text-[12px]">
+          <option value="">Choose a work item…</option>
+          @for (o of open(); track o.id) { <option [value]="o.code">{{ o.code }} · {{ o.title }}</option> }
+        </select>
+      } @else {
+        <a routerLink="/work-items" class="text-xs font-bold text-indigo-600 hover:underline">Browse work items</a>
+      }
+    </div>
+  } @else if (item(); as it) {
+  <div class="flex gap-6 items-start">
+
+    <!-- MAIN -->
+    <div class="w-[68%] shrink-0 flex flex-col gap-5 min-w-0">
+
+      <!-- Timer + header -->
+      <div class="bg-slate-900 text-white rounded-xl shadow-sm p-6">
+        <div class="flex items-center justify-between gap-3">
+          <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400 uppercase tracking-widest">
+            <i class="pi pi-bullseye text-indigo-400"></i> Focus
+          </div>
+          <select [ngModel]="it.code" (ngModelChange)="select($event)" class="bg-slate-800 border border-slate-700 rounded-md text-[12px] px-2 py-1 max-w-[320px]">
+            @for (o of open(); track o.id) { <option [value]="o.code">{{ o.code }} · {{ o.title }}</option> }
+            @if (it.status === 'Done') { <option [value]="it.code">{{ it.code }} · {{ it.title }} (Done)</option> }
+          </select>
+        </div>
+
+        <div class="mt-4 flex items-center gap-2 flex-wrap text-[11px] font-bold">
+          <a [routerLink]="['/work-items/item', it.code]" class="font-mono text-indigo-300 hover:underline">{{ it.code }}</a>
+          <span class="text-slate-400">{{ it.projectName || it.projectCode }}</span>
+          <span class="px-1.5 py-0.5 rounded border" [class]="F.priorityClass(it.priority)">{{ F.PRIORITY_LABEL[it.priority] }}</span>
+          @if (F.dueLabel(it.dueDate); as due) { <span class="text-slate-300"><i class="pi pi-calendar text-[10px]"></i> {{ due }}</span> }
+        </div>
+        <h1 class="mt-1 text-2xl font-extrabold">{{ it.title }}</h1>
+
+        <div class="mt-5 flex items-end justify-between gap-4 flex-wrap">
+          <div>
+            <div class="font-mono text-5xl font-extrabold tracking-tight" [class.text-slate-500]="!timerOnThis()">{{ clock(timerOnThis() ? elapsedMs() : 0) }}</div>
+            <div class="mt-1 text-[11px] text-slate-400">
+              Logged {{ F.hours(it.loggedHours) }}@if (it.estimateHours != null) { of {{ F.hours(it.estimateHours) }} estimated } · {{ F.hours(todayLogged()) }} today
+            </div>
+          </div>
+          <div class="flex flex-col items-end gap-2">
+            @if (timerOnThis()) {
+              <app-activity-select class="w-72" [projectId]="it.projectId" [value]="logActivity()" (valueChange)="logActivity.set($event)" [dark]="true" />
+              <input [ngModel]="logNote()" (ngModelChange)="logNote.set($event)" maxlength="500" placeholder="What did you do? (optional)"
+                     class="w-72 px-2 py-1.5 rounded-md bg-slate-800 border border-slate-700 text-[12px] placeholder:text-slate-500">
+              <div class="flex gap-2">
+                <button (click)="discardTimer()" class="px-3 py-1.5 rounded-md border border-slate-600 text-[12px] font-bold text-slate-300 hover:bg-slate-800">Discard</button>
+                <button (click)="stopAndLog()" [disabled]="busy() === 'timer'" class="px-3 py-1.5 rounded-md bg-indigo-500 text-[12px] font-bold hover:bg-indigo-400 disabled:opacity-50 flex items-center gap-1.5">
+                  <i class="pi pi-stop-circle"></i> Stop &amp; log {{ F.hours(timerHours()) }}
+                </button>
+              </div>
+            } @else if (it.status !== 'Done') {
+              <button (click)="startTimer()" [disabled]="!!timer()" [title]="timer() ? 'Stop the other timer first' : ''"
+                      class="px-4 py-2 rounded-md bg-indigo-500 text-[13px] font-bold hover:bg-indigo-400 disabled:opacity-40 flex items-center gap-1.5">
+                <i class="pi pi-play"></i> Start timer
+              </button>
+            }
+          </div>
+        </div>
+        @if (!timerOnThis() && it.status !== 'Done') {
+          <div class="mt-4 pt-4 border-t border-slate-800 flex items-center gap-2 text-[11px]">
+            <span class="text-slate-400">Or log manually:</span>
+            <app-activity-select class="w-44" [projectId]="it.projectId" [value]="logActivity()" (valueChange)="logActivity.set($event)" [dark]="true" [compact]="true" />
+            <app-duration-input [value]="manualHours()" (valueChange)="manualHours.set($event)" label="Time" [dark]="true" [compact]="true"></app-duration-input>
+            <input [ngModel]="logNote()" (ngModelChange)="logNote.set($event)" maxlength="500" placeholder="Note (optional)"
+                   class="flex-1 max-w-xs px-2 py-1 rounded-md bg-slate-800 border border-slate-700 placeholder:text-slate-500">
+            <button (click)="logManual()" [disabled]="busy() === 'manual'" class="px-2.5 py-1 rounded-md border border-slate-600 font-bold hover:bg-slate-800 disabled:opacity-50">Log today</button>
+          </div>
+        }
+      </div>
+
+      @if (error()) { <p class="px-4 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ error() }}</p> }
+
+      <!-- Status -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 flex items-center gap-2 flex-wrap">
+        <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mr-2">Status</span>
+        @for (s of statuses; track s) {
+          <button (click)="setStatus(s)" [disabled]="busy() === 'status'"
+                  class="px-3 py-1.5 rounded-md border text-[12px] font-bold disabled:opacity-50"
+                  [class]="it.status === s ? F.statusClass(s) + ' ring-2 ring-offset-1 ring-indigo-200' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">{{ s }}</button>
+        }
+      </div>
+
+      @if (it.waitingOn.length) {
+        <div class="bg-orange-50 border border-orange-200 rounded-xl p-4 text-[12px] text-orange-800">
+          <div class="font-bold mb-1"><i class="pi pi-lock text-[11px]"></i> This depends on unfinished work</div>
+          @for (w of it.waitingOn; track w.id) {
+            <div><a [routerLink]="['/work-items/item', w.code]" class="font-bold hover:underline">{{ w.code }}</a> {{ w.title }} <span class="text-orange-600">· {{ w.status }} · {{ w.assigneeName || 'unassigned' }}</span></div>
+          }
+        </div>
+      }
+
+      <!-- Brief -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-5 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-file text-indigo-600"></i> Brief</div>
+        <div class="px-5 py-4 text-[13px] text-slate-700 whitespace-pre-wrap">
+          @if (it.description) { {{ it.description }} } @else { <span class="text-slate-400 italic">No description. <a [routerLink]="['/work-items/item', it.code]" class="text-indigo-600 not-italic font-bold hover:underline">Add one</a></span> }
+        </div>
+        @if (requirement(); as r) {
+          <div class="px-5 py-4 border-t border-slate-100">
+            <div class="flex items-center justify-between mb-2">
+              <div class="text-[12px] font-bold text-slate-700">
+                Acceptance criteria from <a [routerLink]="['/requirements', r.code]" class="text-indigo-600 hover:underline">{{ r.code }}</a>
+              </div>
+              @if (r.criteria?.length) { <span class="text-[10px] font-bold text-slate-400">{{ r.verifiedCount ?? 0 }} of {{ r.criteria!.length }} verified</span> }
+            </div>
+            @if (r.criteria?.length) {
+              <ul class="flex flex-col gap-1.5">
+                @for (c of r.criteria!; track c.index) {
+                  <li class="flex items-start gap-2 text-[12px]">
+                    <i class="pi mt-0.5" [class]="c.verified ? 'pi-check-circle text-emerald-600' : 'pi-circle text-slate-300'"></i>
+                    <span [class.text-slate-400]="c.verified">{{ c.text }}</span>
+                  </li>
+                }
+              </ul>
+            } @else {
+              <p class="text-[12px] text-slate-400">The requirement has no acceptance criteria.</p>
+            }
+          </div>
+        }
+      </div>
+
+      <!-- Comments -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-5 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-comments text-indigo-600"></i> Comments <span class="text-[11px] text-slate-400">{{ comments().length }}</span></div>
+        <div class="px-5 py-3 flex flex-col gap-3 max-h-80 overflow-auto">
+          @for (c of comments(); track c.id) {
+            <div class="text-[12px]">
+              <div class="text-[10px] font-bold text-slate-400">{{ c.authorName || 'Unknown' }} · {{ when(c.createdAt) }}</div>
+              <div class="text-slate-700 whitespace-pre-wrap">{{ c.body }}</div>
+            </div>
+          } @empty {
+            <p class="text-[12px] text-slate-400">No comments yet.</p>
+          }
+        </div>
+        <form (ngSubmit)="addComment()" class="px-5 pb-4 flex gap-2">
+          <input name="c" [ngModel]="newComment()" (ngModelChange)="newComment.set($event)" maxlength="4000" placeholder="Add a note or blocker reason…"
+                 class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-md text-[12px]">
+          <button type="submit" [disabled]="!newComment().trim() || busy() === 'comment'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold disabled:opacity-50">Post</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="flex-1 flex flex-col gap-5 min-w-0">
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-forward text-indigo-600"></i> Up next</div>
+        @for (n of upNext(); track n.id) {
+          <button (click)="select(n.code)" class="w-full text-left px-4 py-3 border-b last:border-b-0 border-slate-100 hover:bg-slate-50">
+            <div class="flex items-center gap-2 text-[10px] font-bold">
+              <span class="font-mono text-slate-500">{{ n.code }}</span>
+              <span class="px-1 py-0.5 rounded border" [class]="F.statusClass(n.status)">{{ n.status }}</span>
+              <span class="px-1 py-0.5 rounded border" [class]="F.priorityClass(n.priority)">{{ n.priority }}</span>
+              @if (n.waitingOn.length) { <i class="pi pi-lock text-orange-500 text-[10px]" title="Waiting on other work"></i> }
+            </div>
+            <div class="mt-0.5 text-[12px] font-bold text-slate-800">{{ n.title }}</div>
+            @if (F.dueLabel(n.dueDate); as due) { <div class="text-[10px] font-bold" [class]="F.dueClass(n.dueDate)">{{ due }}</div> }
+          </button>
+        } @empty {
+          <p class="px-4 py-4 text-[12px] text-slate-400">Nothing else in your queue.</p>
+        }
+      </div>
+
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-clock text-indigo-600"></i> Time on this item</div>
+        @for (e of entries().slice(0, 8); track e.id) {
+          <div class="px-4 py-2 border-b last:border-b-0 border-slate-100 text-[12px] flex justify-between gap-2">
+            <div class="min-w-0">
+              <div class="text-[10px] font-bold text-slate-400">{{ F.shortDate(e.date) }} · {{ e.userName || 'Unknown' }}@if (e.activityName) { · {{ e.activityName }} }</div>
+              @if (e.note) { <div class="text-slate-600 truncate">{{ e.note }}</div> }
+            </div>
+            <span class="font-bold shrink-0">{{ F.hours(e.hours) }}</span>
+          </div>
+        } @empty {
+          <p class="px-4 py-4 text-[12px] text-slate-400">No time logged yet.</p>
+        }
+      </div>
+    </div>
+  </div>
+  }
+</div>

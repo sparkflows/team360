@@ -1,0 +1,120 @@
+<div class="deps">
+  <div class="head">
+    <div>
+      <h1>Dependencies</h1>
+      <p class="sub">Which work items must finish before others can start. Arrows point from the blocker to the item it holds up.</p>
+    </div>
+  </div>
+
+  <div class="cards" *ngIf="!loading() && stats() as s">
+    <div class="card">
+      <label>Links</label>
+      <div class="v">{{ s.links }}</div>
+      <div class="sub2">{{ openOnly() ? 'on unfinished items' : 'in total' }}</div>
+    </div>
+    <div class="card" [class.warn]="s.waitingItems">
+      <label>Waiting</label>
+      <div class="v">{{ s.waitingItems }}</div>
+      <div class="sub2">items held up by an unfinished blocker<span *ngIf="s.readyItems"> · {{ s.readyItems }} unblocked &amp; ready</span></div>
+    </div>
+    <div class="card" [class.bad]="s.activeBlockers.length">
+      <label>Active blockers</label>
+      <div class="v">{{ s.activeBlockers.length }}</div>
+      <div class="sub2" *ngIf="s.activeBlockers[0] as top">
+        Biggest: <a [routerLink]="['/work-items/item', top.code]">{{ top.code }}</a> holds up {{ s.blockingCount.get(top.id) }}
+      </div>
+      <div class="sub2" *ngIf="!s.activeBlockers.length">Nothing unfinished is blocking</div>
+    </div>
+    <div class="card">
+      <label>Longest chain</label>
+      <div class="v">{{ s.longestChain.length || '—' }}<span class="of" *ngIf="s.longestChain.length"> items</span></div>
+      <div class="sub2 chain" *ngIf="s.longestChain.length">
+        <ng-container *ngFor="let r of s.longestChain; let last = last">
+          <a [routerLink]="['/work-items/item', r.code]" [class.done]="r.status === 'Done'">{{ r.code }}</a><span *ngIf="!last"> → </span>
+        </ng-container>
+      </div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <select [ngModel]="projectFilter()" (ngModelChange)="projectFilter.set($event)" [class.set]="projectFilter()" aria-label="Filter by project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <label class="check"><input type="checkbox" [ngModel]="openOnly()" (ngModelChange)="openOnly.set($event)" /> Open only</label>
+    <label class="check"><input type="checkbox" [ngModel]="chainOnly()" (ngModelChange)="chainOnly.set($event)" /> Longest chain only</label>
+    <span class="legend">
+      <span><i class="ln red"></i> waiting</span><span><i class="ln green"></i> blocker done</span><span><i class="nd chain"></i> on longest chain</span>
+    </span>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading dependencies…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+  <div class="state" *ngIf="!loading() && !loadError() && !graphEdges().length">
+    {{ edges().length ? 'No dependencies match these filters.' : 'No dependencies yet. Add one below, or from a work item\'s page.' }}
+  </div>
+
+  <!-- graph -->
+  <div class="graph" *ngIf="!loading() && graphEdges().length">
+    <div class="canvas" [style.width.px]="graph().width" [style.height.px]="graph().height">
+      <svg [attr.width]="graph().width" [attr.height]="graph().height" aria-hidden="true">
+        <defs>
+          <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#dc2626"/></marker>
+          <marker id="arrow-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#16a34a"/></marker>
+        </defs>
+        <path *ngFor="let e of graph().edges; trackBy: trackEdge" [attr.d]="e.path" fill="none"
+              [attr.stroke]="e.waiting ? '#dc2626' : '#16a34a'" [attr.stroke-width]="e.onChain ? 3 : 1.6"
+              [attr.stroke-dasharray]="e.waiting ? null : '5 4'" [attr.marker-end]="e.waiting ? 'url(#arrow-red)' : 'url(#arrow-green)'" />
+      </svg>
+      <a *ngFor="let n of graph().nodes" class="node" [routerLink]="['/work-items/item', n.ref.code]"
+         [ngClass]="statusClass(n.ref.status)" [class.waiting]="n.waiting" [class.chain]="n.onChain"
+         [style.left.px]="n.x" [style.top.px]="n.y" [style.width.px]="NODE_W" [style.height.px]="NODE_H"
+         [title]="n.ref.code + ' · ' + n.ref.title + ' · ' + n.ref.status">
+        <div class="ntop">
+          <span class="code">{{ n.ref.code }}</span>
+          <span class="pc" *ngIf="n.ref.projectCode">{{ n.ref.projectCode }}</span>
+          <span class="st">{{ n.ref.status }}</span>
+        </div>
+        <div class="nt">{{ n.ref.title }}</div>
+        <div class="nb"><span *ngIf="n.waiting" class="wait"><i class="pi pi-lock"></i> waiting</span>
+          <span *ngIf="!n.waiting && n.ref.assigneeName">{{ n.ref.assigneeName }}</span></div>
+      </a>
+    </div>
+  </div>
+
+  <!-- links -->
+  <section class="panel">
+    <h3>Links <span class="n">{{ filtered().length }}</span></h3>
+
+    @if (auth.can('Work Items', 'edit')) { <form class="add" (ngSubmit)="addLink()">
+      <select name="blocker" [ngModel]="newBlocker()" (ngModelChange)="newBlocker.set($event)" aria-label="Blocker">
+        <option [ngValue]="null">Blocker (must finish first)…</option>
+        <option *ngFor="let w of itemOptions()" [ngValue]="w.id">{{ w.code }} · {{ w.title }} ({{ w.status }})</option>
+      </select>
+      <span class="verb">blocks</span>
+      <select name="blocked" [ngModel]="newBlocked()" (ngModelChange)="newBlocked.set($event)" aria-label="Blocked item">
+        <option [ngValue]="null">Blocked item…</option>
+        <option *ngFor="let w of itemOptions()" [ngValue]="w.id">{{ w.code }} · {{ w.title }} ({{ w.status }})</option>
+      </select>
+      <button class="btn primary" type="submit" [disabled]="adding()"><i class="pi" [ngClass]="adding() ? 'pi-spin pi-spinner' : 'pi-link'"></i> Add link</button>
+    </form> }
+    <div class="err" *ngIf="addError()"><i class="pi pi-exclamation-circle"></i> {{ addError() }}</div>
+    <div class="err" *ngIf="listError()"><i class="pi pi-exclamation-circle"></i> {{ listError() }}</div>
+
+    <table *ngIf="filtered().length">
+      <thead><tr><th>Blocker</th><th></th><th>Blocked item</th><th>State</th><th></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let e of filtered(); trackBy: trackEdge">
+          <td><a [routerLink]="['/work-items/item', e.blocker.code]" class="code">{{ e.blocker.code }}</a> {{ e.blocker.title }}
+            <span class="st" [ngClass]="statusClass(e.blocker.status)">{{ e.blocker.status }}</span></td>
+          <td class="arrow"><i class="pi pi-arrow-right"></i></td>
+          <td><a [routerLink]="['/work-items/item', e.blocked.code]" class="code">{{ e.blocked.code }}</a> {{ e.blocked.title }}
+            <span class="st" [ngClass]="statusClass(e.blocked.status)">{{ e.blocked.status }}</span></td>
+          <td><span class="state-pill" [class.waiting]="waiting(e)">{{ waiting(e) ? 'Waiting' : (e.blocked.status === 'Done' ? 'Done' : 'Clear') }}</span></td>
+          <td class="act">@if (auth.can('Work Items', 'edit')) { <button class="icon" (click)="removeLink(e)" [disabled]="removingId() === e.id" title="Remove link" aria-label="Remove dependency">
+            <i class="pi" [ngClass]="removingId() === e.id ? 'pi-spin pi-spinner' : 'pi-times'"></i></button> }</td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>

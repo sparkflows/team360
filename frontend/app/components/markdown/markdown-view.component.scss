@@ -1,0 +1,32 @@
+// Unencapsulated (the HTML is generated), so everything is scoped under .md-body.
+.md-body { font-size: 14px; line-height: 1.6; color: #334155; overflow-wrap: anywhere;
+  > :first-child { margin-top: 0; }
+  > :last-child { margin-bottom: 0; }
+  p, ul, ol, blockquote, pre, table { margin: 0 0 12px; }
+  h1, h2, h3, h4, h5, h6 { margin: 18px 0 8px; color: #0f172a; line-height: 1.3; font-weight: 700; }
+  h1 { font-size: 20px; padding-bottom: 6px; border-bottom: 1px solid #e2e8f0; }
+  h2 { font-size: 17px; padding-bottom: 4px; border-bottom: 1px solid #f1f5f9; }
+  h3 { font-size: 15px; }
+  h4, h5, h6 { font-size: 14px; }
+  h6 { color: #64748b; }
+  a { color: #4f46e5; font-weight: 500; text-decoration: none; &:hover { text-decoration: underline; } }
+  strong { color: #0f172a; }
+  code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 12.5px; background: #f1f5f9;
+    padding: 2px 5px; border-radius: 4px; color: #0f172a; }
+  pre { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 12px 14px; overflow-x: auto;
+    code { background: none; padding: 0; font-size: 12.5px; line-height: 1.5; white-space: pre; } }
+  blockquote { padding: 2px 14px; border-left: 3px solid #c7d2fe; color: #64748b; }
+  // Explicit markers: the Tailwind CDN reset sets list-style: none on every list.
+  ul, ol { padding-left: 24px; }
+  ul { list-style: disc; ul { list-style: circle; ul { list-style: square; } } }
+  ol { list-style: decimal; ol { list-style: lower-alpha; } }
+  li + li { margin-top: 3px; }
+  li > ul, li > ol { margin: 3px 0 0; }
+  // Task items drop their bullet and put the checkbox where it was; plain items in the same list keep theirs.
+  li.task { list-style: none; input { margin: 0 6px 0 -20px; vertical-align: -2px; accent-color: #16a34a; } }
+  hr { border: none; border-top: 1px solid #e2e8f0; margin: 16px 0; }
+  img { max-width: 100%; border-radius: 6px; }
+  table { border-collapse: collapse; display: block; max-width: 100%; overflow-x: auto; font-size: 13px; }
+  th, td { border: 1px solid #e2e8f0; padding: 6px 12px; }
+  th { background: #f8fafc; font-weight: 700; color: #0f172a; }
+}

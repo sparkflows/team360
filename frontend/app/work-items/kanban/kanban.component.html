@@ -1,0 +1,120 @@
+<div class="board-page">
+  <div class="head">
+    <div>
+      <h1>Board <span class="count" *ngIf="!loading">{{ visibleCount }}<ng-container *ngIf="filtersActive"> of {{ items.length }}</ng-container></span></h1>
+      <p class="sub">Drag a card to another column to change its status.</p>
+    </div>
+    <a class="btn primary" routerLink="../list" [queryParams]="filters.project ? { new: 1, projectId: filters.project } : { new: 1 }">
+      <i class="pi pi-plus"></i> New work item</a>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">
+      <i class="pi pi-search"></i>
+      <input type="search" [ngModel]="filters.search" (ngModelChange)="setFilter('search', $event)" placeholder="Search cards…" aria-label="Search cards" />
+    </div>
+    <select [ngModel]="filters.project" (ngModelChange)="setFilter('project', $event)" [class.set]="filters.project" aria-label="Filter by project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <select [ngModel]="filters.assignee" (ngModelChange)="setFilter('assignee', $event)" [class.set]="filters.assignee" aria-label="Filter by person (assigned or added)">
+      <option value="">Person: All</option>
+      <option value="__none">Unassigned</option>
+      <option *ngFor="let u of users" [value]="u.id">{{ u.name }}</option>
+    </select>
+    <select [ngModel]="filters.type" (ngModelChange)="setFilter('type', $event)" [class.set]="filters.type" aria-label="Filter by type">
+      <option value="">Type: All</option>
+      <option *ngFor="let t of types" [value]="t">{{ t }}</option>
+    </select>
+    <select [ngModel]="filters.priority" (ngModelChange)="setFilter('priority', $event)" [class.set]="filters.priority" aria-label="Filter by priority">
+      <option value="">Priority: All</option>
+      <option *ngFor="let p of priorities" [value]="p.value">{{ p.label }}</option>
+    </select>
+    <label class="check"><input type="checkbox" [ngModel]="filters.pending" (ngModelChange)="setPending($event)" /> Hide done</label>
+    <button class="btn" [class.on]="isScrum" [attr.aria-pressed]="isScrum" (click)="toggleScrum()" title="Unfinished items by project, then by person"><i class="pi pi-users"></i> Daily scrum</button>
+    <select [ngModel]="groupBy" (ngModelChange)="setGroup($event, thenBy)" [class.set]="groupBy" aria-label="Group by">
+      <option value="">Group by: None</option>
+      <option value="project">Group by: Project</option>
+      <option value="assignee">Group by: Person</option>
+    </select>
+    <select *ngIf="groupBy" [ngModel]="thenBy" (ngModelChange)="setGroup(groupBy, $event)" [class.set]="thenBy" aria-label="Then by">
+      <option value="">Then by: Nothing</option>
+      <option value="project" *ngIf="groupBy !== 'project'">Then by: Project</option>
+      <option value="assignee" *ngIf="groupBy !== 'assignee'">Then by: Person</option>
+    </select>
+    <button class="btn ghost" (click)="clearFilters()" [disabled]="!filtersActive"><i class="pi pi-filter-slash"></i> Clear</button>
+  </div>
+
+  <div class="alert" *ngIf="moveError"><i class="pi pi-exclamation-circle"></i> {{ moveError }} <i class="pi pi-times close" (click)="moveError = null"></i></div>
+  <div class="state" *ngIf="loading"><i class="pi pi-spin pi-spinner"></i> Loading board…</div>
+  <div class="state error" *ngIf="!loading && loadError"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</div>
+  <div class="state" *ngIf="!loading && !loadError && !items.length">
+    No work items yet. <a routerLink="../list" [queryParams]="{ new: 1 }">Create the first one</a>
+  </div>
+
+  <div class="state" *ngIf="!loading && !loadError && items.length && !lanes.length">No work items match these filters.</div>
+
+  <div class="lanes" [class.grouped]="groupBy" *ngIf="!loading && !loadError && lanes.length && items.length">
+    <!-- Each lane is its own drop group: dragging changes status, never the person or project. -->
+    <div class="lane" [class.sub]="lane.level === 1" [class.outer]="!lane.columns" *ngFor="let lane of lanes; trackBy: trackLane">
+      <button class="lane-head" *ngIf="groupBy" (click)="toggleLane(lane.key)" [attr.aria-expanded]="!collapsed.has(lane.key)">
+        <i class="pi" [ngClass]="collapsed.has(lane.key) ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+        {{ lane.label }} <span class="code" *ngIf="lane.code">{{ lane.code }}</span> <span class="n">{{ lane.total }} {{ lane.total === 1 ? 'item' : 'items' }}</span>
+      </button>
+      <div class="board" cdkDropListGroup *ngIf="lane.columns && !collapsed.has(lane.key)">
+        <section *ngFor="let col of lane.columns; trackBy: trackColumn" class="column" [ngClass]="statusClass(col.status)">
+          <header>
+            <span class="dot"></span>
+            <h2>{{ col.status }}</h2>
+            <span class="n">{{ col.total }}</span>
+            <span class="hrs" *ngIf="col.hours" title="Total estimate">{{ col.hours | hm }}</span>
+          </header>
+
+          <div class="cards" cdkDropList [cdkDropListData]="col.status" (cdkDropListDropped)="onDrop($event)"
+               [attr.aria-label]="(lane.name ? lane.name + ', ' : '') + col.status + ' column'">
+            <article *ngFor="let w of col.items; trackBy: trackById" class="card" cdkDrag [cdkDragData]="w"
+                     [cdkDragDisabled]="busy.has(w.id!) || !auth.canChangeStatus(w)" [class.busy]="busy.has(w.id!)" [class.blocked]="w.status === 'Blocked'">
+              <div class="placeholder" *cdkDragPlaceholder></div>
+              <div class="top">
+                <span class="type" [attr.data-type]="w.type">{{ w.type }}</span>
+                <span class="code">{{ w.code }}</span>
+                <span class="lock" *ngIf="w.status !== 'Done' && waiting.get(w.id!) as n" [title]="'Waiting on ' + n + ' unfinished blocker(s)'"><i class="pi pi-lock"></i> {{ n }}</span>
+                <span class="prio" [ngClass]="'p-' + w.priority">{{ w.priority }}</span>
+              </div>
+              <a class="title" [routerLink]="['/work-items/item', w.code]" (mousedown)="$event.stopPropagation()">{{ w.title }}</a>
+              <div class="links">
+                <span class="proj" [title]="w.projectName ?? ''">{{ w.projectCode }}</span>
+                <a *ngIf="w.requirementCode" class="req" [routerLink]="['/requirements', w.requirementCode]" (mousedown)="$event.stopPropagation()">
+                  <i class="pi pi-file"></i> {{ w.requirementCode }}</a>
+                <span class="added" *ngIf="isAddedMember(w, lane)" title="This person was added to the item; it's assigned to someone else or to nobody">added member</span>
+              </div>
+              <div class="bottom">
+                <span class="avatar" *ngIf="w.assigneeName" [title]="w.assigneeName">{{ initials(w.assigneeName) }}</span>
+                <span class="avatar none" *ngIf="!w.assigneeName" title="Unassigned"><i class="pi pi-user"></i></span>
+                <span class="team" *ngIf="addedTo(w) as more">
+                  <span class="avatar also" *ngFor="let p of more.slice(0, 3)" [title]="p.name + ' (added member)'">{{ initials(p.name) }}</span>
+                  <span class="avatar also" *ngIf="more.length > 3" [title]="names(more.slice(3))">+{{ more.length - 3 }}</span>
+                </span>
+                <span class="hours" *ngIf="w.estimateHours != null || w.loggedHours != null" [title]="auth.seesAllHours() ? 'Logged / estimate' : 'Logged by you / estimate'"
+                      [class.over]="w.loggedHours != null && w.estimateHours != null && w.loggedHours > w.estimateHours">
+                  {{ w.loggedHours | hm }} / {{ w.estimateHours | hm:'—' }}</span>
+                <span class="due" *ngIf="w.dueDate" [class.overdue]="overdue(w)">
+                  <i class="pi pi-calendar"></i> {{ w.dueDate | date:'MMM d' }}</span>
+                <!-- Keyboard / touch alternative to dragging -->
+                <select class="move" [ngModel]="w.status" (ngModelChange)="move(w, $event)" [disabled]="busy.has(w.id!) || !auth.canChangeStatus(w)"
+                        (mousedown)="$event.stopPropagation()" [attr.aria-label]="'Move ' + w.code + ' to'" title="Move to…">
+                  <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+                </select>
+              </div>
+            </article>
+            <div class="empty-col" *ngIf="!col.items.length">{{ col.status === 'Done' && filters.pending ? 'Done items are hidden. Drop here to finish.' : 'Drop cards here' }}</div>
+          </div>
+
+          <button class="more" *ngIf="col.status === 'Done' && (col.hidden || showAllDone) && col.total > 20" (click)="toggleDone()">
+            {{ showAllDone ? 'Show recent only' : 'Show all ' + col.total }}
+          </button>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>

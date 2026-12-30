@@ -1,0 +1,273 @@
+<div class="bg-slate-50 flex flex-col p-6 pb-32 font-sans text-slate-800 tracking-tight">
+
+  <div class="flex justify-between items-start mb-6 gap-4 flex-wrap">
+    <div>
+      <h1 class="text-[26px] font-bold tracking-tight m-0">Operations calendar</h1>
+      <p class="text-sm text-slate-500 mt-1 mb-0 max-w-3xl">Holidays, office closures, code freezes, sprint boundaries and personal leave, and how they affect open work, capacity and working-hours overlap.</p>
+    </div>
+    <div class="flex items-center gap-2">
+      <a routerLink="/administration/calendars" class="px-3 py-2 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-clock text-[11px]"></i> Working calendars</a>
+      <a href="#leave" (click)="$event.preventDefault(); scrollToLeave()" class="px-3 py-2 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-user-minus text-[11px]"></i> Personal leave</a>
+      @if (auth.can('Calendars', 'create')) { <button (click)="openNew()" class="px-3 py-2 rounded-md bg-indigo-600 text-white text-[12px] font-bold hover:bg-indigo-700"><i class="pi pi-plus text-[11px]"></i> Add event</button> }
+    </div>
+  </div>
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading calendar…</div>
+  } @else if (loadError()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else {
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-4 gap-4 mb-6">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1"><i class="pi pi-sun text-emerald-500"></i> Next day off</div>
+      @if (nextOff(); as e) {
+        <div class="text-[17px] font-extrabold truncate" [title]="e.title">{{ e.title }}</div>
+        <div class="text-[12px] text-slate-500">{{ range(e) }} · <span class="font-bold" [class.text-emerald-700]="M.when(e) === 'Now'">{{ M.when(e) }}</span></div>
+        <div class="text-[11px] text-slate-400">{{ e.region || 'Global' }}</div>
+      } @else { <div class="text-[15px] font-bold text-slate-300 mt-1">None scheduled</div> }
+    </div>
+    <div class="border rounded-xl p-4 shadow-sm" [class]="nextFreeze() && M.when(nextFreeze()!) === 'Now' ? 'bg-red-50/60 border-red-200' : 'bg-white border-slate-200'">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1"><i class="pi pi-lock text-red-500"></i> Code freeze</div>
+      @if (nextFreeze(); as e) {
+        <div class="text-[17px] font-extrabold truncate" [title]="e.title">{{ M.when(e) === 'Now' ? 'In effect: ' : '' }}{{ e.title }}</div>
+        <div class="text-[12px] text-slate-500">{{ range(e) }} · <span class="font-bold">{{ M.when(e) }}</span></div>
+        <div class="text-[11px]" [class]="conflictCount(e) ? 'text-red-600 font-bold' : 'text-slate-400'">{{ conflictCount(e) }} open {{ conflictCount(e) === 1 ? 'item' : 'items' }} due during it</div>
+      } @else { <div class="text-[15px] font-bold text-emerald-600 mt-1">None scheduled</div><div class="text-[11px] text-slate-400">Deploys aren't restricted</div> }
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Working days off · next 90 days</div>
+      <div class="text-3xl font-extrabold">{{ daysOff().all }}</div>
+      <div class="text-[11px] text-slate-500">{{ daysOff().global }} company-wide (Global), the rest regional · holidays &amp; closures</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Shared working hours · {{ M.fmt(overlap().date, { weekday: 'short', month: 'short', day: 'numeric' }) }}</div>
+      @if (overlap().windows.length >= 2) {
+        <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold" [class.text-red-600]="!overlap().hours">{{ overlap().hours | hm }}</span>
+          <span class="text-[11px] text-slate-500">across {{ overlap().windows.length }} calendars</span></div>
+        <div class="text-[11px] text-slate-500">@if (overlap().overlapStart != null) { {{ M.hhmm(overlap().overlapStart!) }}–{{ M.hhmm(overlap().overlapEnd!) }} UTC } @else { No common hours }</div>
+      } @else if (overlap().windows.length === 1) {
+        <div class="text-[15px] font-bold mt-1">{{ overlap().windows[0].calendar.name }}</div>
+        <div class="text-[11px] text-slate-500">{{ M.hhmm(overlap().windows[0].startUtc) }}–{{ M.hhmm(overlap().windows[0].endUtc) }} UTC. Add a second working calendar to compare time zones.</div>
+      } @else {
+        <div class="text-[15px] font-bold text-slate-300 mt-1">No working calendars</div>
+        <a routerLink="/administration/calendars" class="text-[11px] font-bold text-indigo-600 hover:underline">Set up working calendars →</a>
+      }
+    </div>
+  </div>
+
+  <div class="flex gap-6 items-start">
+    <!-- MAIN -->
+    <div class="flex-1 min-w-0 bg-white rounded-xl shadow-sm border border-slate-200">
+      <div class="p-3 border-b border-slate-100 flex justify-between items-center gap-3 flex-wrap text-[12px]">
+        <div class="flex items-center gap-2 flex-wrap">
+          <input [ngModel]="q()" (ngModelChange)="setFilter('q', $event)" placeholder="Search events" class="px-2 py-1.5 border border-slate-200 rounded-md w-44">
+          <select [ngModel]="type()" (ngModelChange)="setFilter('type', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+            <option value="">All types</option>@for (t of EVENT_TYPES; track t.type) { <option [value]="t.type">{{ t.label }}</option> }
+          </select>
+          <select [ngModel]="region()" (ngModelChange)="setFilter('region', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+            <option value="">All regions</option>@for (r of regions(); track r) { <option [value]="r">{{ r }}</option> }
+          </select>
+          <select [ngModel]="year()" (ngModelChange)="setFilter('year', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+            <option value="">All years</option>@for (y of years(); track y) { <option [value]="y">{{ y }}</option> }
+          </select>
+        </div>
+        <div class="flex bg-slate-100 border border-slate-200 rounded-md p-0.5">
+          @for (v of ['list', 'month', 'year']; track v) {
+            <button (click)="setView($any(v))" class="px-3 py-1 rounded font-bold capitalize" [class]="view() === v ? 'bg-white shadow-sm text-indigo-700' : 'text-slate-500'">{{ v }}</button>
+          }
+        </div>
+      </div>
+
+      @switch (view()) {
+        @case ('list') {
+          @for (g of listGroups(); track g.ym) {
+            <div class="px-5 pt-4 pb-1 text-[11px] font-bold text-slate-400 uppercase tracking-widest">{{ g.label }}</div>
+            @for (e of g.events; track e.id) {
+              <div class="mx-3 mb-1 px-3 py-3 rounded-lg flex items-center gap-4 hover:bg-slate-50 group" [class.opacity-60]="M.end(e) < today">
+                <div class="w-12 h-12 rounded-lg border flex flex-col items-center justify-center shrink-0" [class]="typeClass(e.type)">
+                  <span class="text-[9px] font-bold uppercase">{{ M.fmt(M.start(e), { month: 'short' }) }}</span>
+                  <span class="text-lg font-black leading-none">{{ M.start(e).slice(8) }}</span>
+                </div>
+                <div class="flex-1 min-w-0">
+                  <div class="flex items-center gap-2 flex-wrap">
+                    <span class="text-[14px] font-bold">{{ e.title }}</span>
+                    <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="typeClass(e.type)"><i class="pi text-[9px]" [class]="typeIcon(e.type)"></i> {{ typeLabel(e.type) }}</span>
+                    <span class="text-[11px] text-slate-500"><i class="pi pi-globe text-[10px]"></i> {{ e.region || 'Global' }}</span>
+                    <span class="text-[11px] font-bold" [class]="M.when(e) === 'Now' ? 'text-red-600' : 'text-slate-400'">{{ M.when(e) }}</span>
+                  </div>
+                  <div class="text-[12px] text-slate-500">{{ range(e) }} · {{ length(e) }}</div>
+                  @if (e.impact) { <div class="text-[11px] text-slate-500 italic">{{ e.impact }}</div> }
+                  @if (conflictCount(e) && M.end(e) >= today) { <div class="text-[11px] font-bold text-red-600"><i class="pi pi-exclamation-triangle text-[10px]"></i> {{ conflictCount(e) }} open {{ conflictCount(e) === 1 ? 'item is' : 'items are' }} due {{ e.type === 'freeze' ? 'during this freeze' : 'on this day off' }}</div> }
+                </div>
+                <div class="flex gap-1 opacity-0 group-hover:opacity-100">
+                  @if (auth.can('Calendars', 'edit')) { <button (click)="openEdit(e)" class="px-2 py-1 rounded-md border border-slate-200 text-[11px] font-bold text-slate-600 bg-white hover:bg-slate-50">Edit</button> }
+                  @if (auth.can('Calendars', 'delete')) { <button (click)="remove(e)" (blur)="confirmDelete.set(null)" [disabled]="busy() === 'del:' + e.id"
+                          class="px-2 py-1 rounded-md border text-[11px] font-bold" [class]="confirmDelete() === e.id ? 'bg-red-600 border-red-600 text-white' : 'bg-white border-slate-200 text-slate-500 hover:text-red-600'">{{ confirmDelete() === e.id ? 'Delete?' : 'Delete' }}</button> }
+                </div>
+              </div>
+            }
+          } @empty {
+            <div class="py-14 text-center text-slate-400 text-sm">
+              <i class="pi pi-calendar text-3xl"></i>
+              <p class="mt-2">{{ events().length ? 'No upcoming events match.' : 'No events yet.' }}</p>
+              @if (!events().length && auth.can('Calendars', 'create')) { <button (click)="openNew()" class="text-xs font-bold text-indigo-600 hover:underline">Add the first one</button> }
+            </div>
+          }
+          @if (pastCount()) {
+            <div class="px-5 py-3 border-t border-slate-100 text-[12px]">
+              <button (click)="showPast.set(!showPast())" class="font-bold text-indigo-600 hover:underline">{{ showPast() ? 'Hide' : 'Show' }} {{ pastCount() }} past {{ pastCount() === 1 ? 'event' : 'events' }}</button>
+            </div>
+          }
+        }
+
+        @case ('month') {
+          <div class="px-4 py-3 flex items-center gap-2 border-b border-slate-100">
+            <button (click)="shiftMonth(-1)" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-left text-xs"></i></button>
+            <button (click)="shiftMonth(1)" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-right text-xs"></i></button>
+            <h2 class="text-[15px] font-extrabold ml-2 m-0">{{ monthLabel() }}</h2>
+            @if (month() !== today.slice(0, 7)) { <button (click)="thisMonth()" class="ml-2 px-2.5 py-1 rounded-md border border-slate-200 text-[12px] font-bold text-indigo-600">Today</button> }
+            <span class="ml-auto text-[11px] text-slate-400">Click a day to add an event · <span class="inline-block w-2 h-2 rounded-full bg-orange-400"></span> open items due</span>
+          </div>
+          <div class="grid grid-cols-7 text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100">
+            @for (w of weekdays; track w) { <div class="px-2 py-1.5">{{ w }}</div> }
+          </div>
+          <div class="grid grid-cols-7">
+            @for (c of monthCells(); track c.date) {
+              <div (click)="openNew(c.date)" class="min-h-[96px] border-b border-r border-slate-100 p-1.5 cursor-pointer hover:bg-indigo-50/40"
+                   [class.bg-slate-50]="c.weekend || !c.inMonth">
+                <div class="flex items-center justify-between">
+                  <span class="text-[11px] font-bold w-6 h-6 flex items-center justify-center rounded-full"
+                        [class]="c.today ? 'bg-indigo-600 text-white' : c.inMonth ? 'text-slate-700' : 'text-slate-300'">{{ +c.date.slice(8) }}</span>
+                  @if (c.due) { <span class="text-[9px] font-bold text-orange-600" [title]="c.due + ' open items due'"><span class="inline-block w-1.5 h-1.5 rounded-full bg-orange-400"></span> {{ c.due }}</span> }
+                </div>
+                @for (e of c.events.slice(0, 3); track e.id) {
+                  <button (click)="$event.stopPropagation(); openEdit(e)" class="mt-0.5 w-full text-left px-1 py-0.5 rounded border text-[10px] font-bold truncate" [class]="typeClass(e.type)" [title]="e.title + ' · ' + (e.region || 'Global')">
+                    <i class="pi text-[8px]" [class]="typeIcon(e.type)"></i> {{ e.title }}
+                  </button>
+                }
+                @if (c.events.length > 3) { <div class="text-[9px] text-slate-400 font-bold mt-0.5">+{{ c.events.length - 3 }} more</div> }
+              </div>
+            }
+          </div>
+        }
+
+        @case ('year') {
+          <div class="px-4 py-3 border-b border-slate-100 text-[15px] font-extrabold">{{ yearShown() }} <span class="text-[11px] font-medium text-slate-400">(pick a year in the filter to change)</span></div>
+          <div class="grid grid-cols-4 gap-4 p-4">
+            @for (mo of yearMonths(); track mo.ym) {
+              <div class="border border-slate-200 rounded-lg overflow-hidden flex flex-col h-[200px]">
+                <button (click)="openMonth(mo.ym)" class="px-3 py-2 bg-slate-50 border-b border-slate-100 text-left text-[12px] font-bold hover:text-indigo-700 flex justify-between">
+                  {{ mo.label }} @if (mo.events.length) { <span class="px-1.5 rounded-full bg-slate-200 text-[10px]">{{ mo.events.length }}</span> }
+                </button>
+                <div class="p-2 flex flex-col gap-1 overflow-y-auto">
+                  @for (e of mo.events; track e.id) {
+                    <button (click)="openEdit(e)" class="text-left px-2 py-1 rounded border text-[10px]" [class]="typeClass(e.type)">
+                      <div class="font-bold truncate">{{ e.title }}</div><div class="opacity-80">{{ range(e) }}</div>
+                    </button>
+                  } @empty { <div class="text-[10px] text-slate-300 italic text-center mt-6">Nothing scheduled</div> }
+                </div>
+              </div>
+            }
+          </div>
+        }
+      }
+    </div>
+
+    <!-- SIDEBAR -->
+    <div class="w-[340px] shrink-0 flex flex-col gap-5">
+      <div class="bg-white border rounded-xl shadow-sm" [class]="conflicts().length ? 'border-red-200' : 'border-slate-200'">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h3 class="text-[13px] font-extrabold m-0"><i class="pi pi-exclamation-triangle text-[12px]" [class]="conflicts().length ? 'text-red-500' : 'text-slate-300'"></i> Work that clashes</h3>
+          <span class="text-[11px] font-bold text-slate-400">next 90 days</span>
+        </div>
+        @for (c of conflicts().slice(0, 12); track c.item.id + c.event.id) {
+          <div class="px-4 py-2.5 border-b last:border-b-0 border-slate-100 text-[12px]">
+            <div class="text-[10px] font-bold uppercase tracking-wider" [class]="c.event.type === 'freeze' ? 'text-red-600' : 'text-amber-600'">{{ c.kind }}</div>
+            <a [routerLink]="['/work-items/item', c.item.code]" class="font-bold hover:text-indigo-700"><span class="font-mono text-[10px] text-slate-500">{{ c.item.code }}</span> {{ c.item.title }}</a>
+            <div class="text-[11px] text-slate-500">Due {{ M.fmt(c.item.dueDate!, { weekday: 'short', month: 'short', day: 'numeric' }) }} · {{ c.event.title }} ({{ c.event.region || 'Global' }}) · {{ c.item.assigneeName || 'unassigned' }}</div>
+          </div>
+        } @empty {
+          <p class="px-4 py-6 text-center text-[12px] text-slate-400"><i class="pi pi-check-circle text-emerald-500"></i> No open work is due during a freeze or on a day off.</p>
+        }
+        @if (conflicts().length > 12) { <p class="px-4 py-2 text-[11px] text-slate-400">+{{ conflicts().length - 12 }} more</p> }
+      </div>
+
+      @if (overlap().windows.length) {
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+          <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold">Working hours (UTC) · {{ M.fmt(overlap().date, { weekday: 'long' }) }}</div>
+          <div class="p-4 flex flex-col gap-2">
+            @for (w of overlap().windows; track w.calendar.id) {
+              <div class="text-[11px]">
+                <div class="flex justify-between"><span class="font-bold">{{ w.calendar.name }}</span><span class="text-slate-500">{{ w.calendar.timezone }} · {{ M.hhmm(w.startUtc) }}–{{ M.hhmm(w.endUtc) }}</span></div>
+                <div class="relative h-2 bg-slate-100 rounded-full mt-1">
+                  <div class="absolute h-full bg-indigo-400 rounded-full" [style.left.%]="(w.startUtc + 1440) % 1440 / 14.4" [style.width.%]="(w.endUtc - w.startUtc) / 14.4"></div>
+                </div>
+              </div>
+            }
+            @if (overlap().windows.length > 1) {
+              <div class="text-[11px] font-bold mt-1" [class]="overlap().hours ? 'text-emerald-700' : 'text-red-600'">
+                {{ overlap().hours ? 'Everyone overlaps ' + M.hhmm(overlap().overlapStart!) + '–' + M.hhmm(overlap().overlapEnd!) + ' UTC (' + (+overlap().hours.toFixed(1)) + 'h)' : 'No hours when everyone is working' }}
+              </div>
+            }
+          </div>
+        </div>
+      }
+    </div>
+  </div>
+
+  <app-leave-panel></app-leave-panel>
+  }
+
+  <!-- Add / edit dialog -->
+  @if (dialogOpen()) {
+    <div class="fixed inset-0 z-50 bg-slate-900/40 flex items-center justify-center p-4" (click)="dialogOpen.set(false)">
+      <div class="bg-white rounded-xl shadow-xl w-full max-w-[560px]" (click)="$event.stopPropagation()">
+        <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[16px] font-extrabold m-0">{{ editing() ? 'Edit event' : 'Add event' }}</h2>
+          <button (click)="dialogOpen.set(false)" class="text-slate-400 hover:text-slate-600"><i class="pi pi-times"></i></button>
+        </div>
+        <form (ngSubmit)="save()" class="p-5 flex flex-col gap-4 text-[12px]">
+          <div class="grid grid-cols-4 gap-2">
+            @for (t of EVENT_TYPES; track t.type) {
+              <button type="button" (click)="patch({ type: t.type })" class="border rounded-lg p-2.5 text-left"
+                      [class]="form().type === t.type ? typeClass(t.type) + ' ring-2 ring-offset-1 ring-indigo-200' : 'border-slate-200 hover:border-slate-300'">
+                <i class="pi text-[12px]" [class]="t.icon"></i>
+                <div class="font-bold mt-1">{{ t.label }}</div>
+                <div class="text-[10px] text-slate-500 leading-tight">{{ t.hint }}</div>
+              </button>
+            }
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-bold text-slate-600">Title</span>
+            <input name="title" [ngModel]="form().title" (ngModelChange)="patch({ title: $event })" maxlength="200" placeholder="e.g. Diwali, Q4 release freeze" class="px-2.5 py-2 border border-slate-200 rounded-md text-[13px]"></label>
+          <div class="grid grid-cols-2 gap-3">
+            <label class="flex flex-col gap-1"><span class="font-bold text-slate-600">Starts</span>
+              <input type="date" name="start" [ngModel]="form().startDate" (ngModelChange)="patch({ startDate: $event })" class="px-2.5 py-2 border border-slate-200 rounded-md"></label>
+            <label class="flex flex-col gap-1"><span class="font-bold text-slate-600">Ends</span>
+              <input type="date" name="end" [ngModel]="form().endDate" [min]="form().startDate" (ngModelChange)="patch({ endDate: $event })" class="px-2.5 py-2 border border-slate-200 rounded-md"></label>
+          </div>
+          <label class="flex flex-col gap-1"><span class="font-bold text-slate-600">Region</span>
+            <input name="region" [ngModel]="form().region" (ngModelChange)="patch({ region: $event })" maxlength="120" list="cal-regions" placeholder="Global" class="px-2.5 py-2 border border-slate-200 rounded-md">
+            <datalist id="cal-regions"><option value="Global"></option>@for (r of regions(); track r) { <option [value]="r"></option> }</datalist>
+            <span class="text-[10px] text-slate-400">"Global" means company-wide; anything else is treated as regional.</span></label>
+          <label class="flex flex-col gap-1"><span class="font-bold text-slate-600">Impact / notes (optional)</span>
+            <textarea name="impact" rows="2" [ngModel]="form().impact" (ngModelChange)="patch({ impact: $event })" maxlength="500" placeholder="e.g. Offices closed, on-call only" class="px-2.5 py-2 border border-slate-200 rounded-md"></textarea></label>
+          @if (error()) { <p class="px-3 py-2 rounded-md bg-red-50 text-red-700">{{ error() }}</p> }
+          <div class="flex items-center gap-2 pt-2 border-t border-slate-100">
+            @if (editing(); as e) {
+              @if (auth.can('Calendars', 'delete')) { <button type="button" (click)="remove(e)" [disabled]="busy() === 'del:' + e.id" class="px-3 py-2 rounded-md border font-bold"
+                      [class]="confirmDelete() === e.id ? 'bg-red-600 border-red-600 text-white' : 'border-slate-200 text-slate-500 hover:text-red-600'">{{ confirmDelete() === e.id ? 'Confirm delete' : 'Delete' }}</button> }
+            }
+            <button type="button" (click)="dialogOpen.set(false)" class="ml-auto px-3 py-2 font-bold text-slate-500">Cancel</button>
+            @if (editing() ? auth.can('Calendars', 'edit') : auth.can('Calendars', 'create')) { <button type="submit" [disabled]="busy() === 'save'" class="px-4 py-2 rounded-md bg-indigo-600 text-white font-bold hover:bg-indigo-700 disabled:opacity-50">{{ busy() === 'save' ? 'Saving…' : editing() ? 'Save changes' : 'Add event' }}</button> }
+          </div>
+        </form>
+      </div>
+    </div>
+  }
+</div>

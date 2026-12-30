@@ -1,0 +1,177 @@
+<div class="w-full pb-24 pt-5 px-6 font-sans text-slate-800 tracking-tight">
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading your timesheet…</div>
+  } @else if (loadError() && !week()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else if (week(); as w) {
+
+  <!-- Header -->
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 mb-5 flex items-center justify-between gap-4 flex-wrap">
+    <div class="flex items-center gap-2">
+      <button (click)="goDay(F.addDays(date(), -1))" title="Previous day" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-left text-xs"></i></button>
+      <button (click)="goDay(F.addDays(date(), 1))" title="Next day" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-right text-xs"></i></button>
+      <div class="ml-2">
+        <h1 class="text-[16px] font-extrabold">{{ dayName(date()) }}</h1>
+        <div class="text-[11px] text-slate-400 font-medium">Week of {{ F.weekLabel(w.weekStart) }}</div>
+      </div>
+      @if (date() !== today) { <button (click)="goDay(today)" class="ml-2 px-2.5 py-1 rounded-md border border-slate-200 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50">Today</button> }
+    </div>
+    <div class="flex items-center gap-2">
+      <span class="px-2 py-1 rounded-md border text-[11px] font-bold" [class]="STATUS_CLASS[w.status]">{{ w.status }}</span>
+      <a routerLink="/timesheets/weekly" [queryParams]="{ week: w.weekStart }" class="px-3 py-1.5 rounded-md border border-slate-200 text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-table text-[11px]"></i> Week grid</a>
+      @if (mayEdit()) { <a routerLink="/timesheets/submit" [queryParams]="{ week: w.weekStart }" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold hover:bg-indigo-700">Review &amp; submit</a> }
+    </div>
+  </div>
+
+  @if (w.status === 'Rejected') {
+    <div class="mb-5 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-[12px] text-red-800">
+      <strong>Rejected by {{ w.decidedByName }}:</strong> {{ w.decisionNote }} <span class="text-red-600">Fix the time and submit again.</span>
+    </div>
+  } @else if (w.locked) {
+    <div class="mb-5 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-800">
+      <i class="pi pi-lock text-[11px]"></i> This week is {{ w.status.toLowerCase() }}, so its time is locked.
+      @if (mayEdit() && w.status === 'Submitted') { <a routerLink="/timesheets/submit" [queryParams]="{ week: w.weekStart }" class="font-bold underline">Recall it</a> to make changes. } @else { Ask an approver to reopen it if something is wrong. }
+    </div>
+  }
+
+  <!-- KPIs -->
+  <div class="grid gap-4 mb-5" [class]="mayEdit() ? 'grid-cols-4' : 'grid-cols-3'">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Week total</div>
+      <div class="flex items-baseline gap-1"><span class="text-3xl font-extrabold">{{ F.hours(w.totalHours) }}</span><span class="text-[12px] text-slate-400 font-bold">/ {{ F.hours(w.standardHours) }}</span></div>
+      <div class="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-indigo-500 rounded-full" [style.width.%]="w.standardHours ? w.totalHours / w.standardHours * 100 : (w.totalHours ? 100 : 0)"></div></div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Billable</div>
+      <div class="text-3xl font-extrabold">{{ billablePct() }}%</div>
+      <div class="mt-2 h-1.5 bg-slate-100 rounded-full overflow-hidden flex">
+        @for (c of classes; track c) { @if (w.totalHours) { <div [class]="CLASS_COLOR[c]" [style.width.%]="w.byClassification[c] / w.totalHours * 100" [title]="c + ' ' + F.hours(w.byClassification[c])"></div> } }
+      </div>
+      <div class="mt-1 flex flex-wrap gap-x-2 text-[9px] font-bold text-slate-500">
+        @for (c of classes; track c) { @if (w.byClassification[c]) { <span><span class="inline-block w-1.5 h-1.5 rounded-full" [class]="CLASS_COLOR[c]"></span> {{ c }} {{ F.hours(w.byClassification[c]) }}</span> } }
+      </div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2">Daily</div>
+      <div class="flex items-end gap-1.5 h-12">
+        @for (d of weekdays(); track d.date) {
+          <button (click)="goDay(d.date)" class="flex-1 flex flex-col items-center gap-0.5" [title]="F.shortDate(d.date) + ': ' + F.hours(d.hours) + (d.dayOff ? ' · day off: ' + d.dayOff : '')">
+            <div class="w-full h-9 bg-slate-50 rounded relative overflow-hidden" [class.ring-2]="d.date === date()" [class.ring-indigo-400]="d.date === date()">
+              <div class="absolute bottom-0 inset-x-0 rounded-t" [class]="d.hours > 10 ? 'bg-red-400' : d.hours >= 8 ? 'bg-emerald-500' : 'bg-indigo-400'" [style.height.%]="d.hours / 12 * 100"></div>
+            </div>
+            <span class="text-[9px] font-bold" [class]="d.date === date() ? 'text-indigo-700' : d.dayOff ? 'text-amber-600' : 'text-slate-400'">{{ F.dayHead(d.date).dow.charAt(0) }}{{ d.hours ? ' ' + F.hours(d.hours) : '' }}</span>
+          </button>
+        }
+      </div>
+    </div>
+    @if (mayEdit()) {
+    <a routerLink="/timesheets/submit" [queryParams]="{ week: w.weekStart }" class="border rounded-xl p-4 shadow-sm hover:border-indigo-300"
+       [class]="checkSummary().errors ? 'bg-red-50/50 border-red-200' : checkSummary().warns ? 'bg-amber-50/40 border-amber-200' : 'bg-white border-slate-200'">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Submission checks</div>
+      @if (checkSummary().errors) { <div class="text-lg font-extrabold text-red-700">{{ checkSummary().errors }} blocking</div> }
+      @if (checkSummary().warns) { <div class="text-[13px] font-bold text-amber-700">{{ checkSummary().warns }} to review</div> }
+      @if (!checkSummary().errors && !checkSummary().warns) { <div class="text-lg font-extrabold text-emerald-600"><i class="pi pi-check-circle"></i> All clear</div> }
+      <div class="text-[10px] text-indigo-600 font-bold mt-1">See details →</div>
+    </a>
+    }
+  </div>
+
+  @if (error()) { <p class="mb-4 px-4 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ error() }}</p> }
+
+  <div class="flex gap-6 items-start">
+    <!-- Day's entries -->
+    <div class="w-[62%] shrink-0 bg-white border border-slate-200 rounded-xl shadow-sm min-w-0">
+      <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between">
+        <h2 class="text-[14px] font-extrabold">{{ dayName(date()) }}'s time</h2>
+        <span class="text-[12px] font-bold text-slate-500">{{ F.hours(dayTotal()) }}</span>
+      </div>
+      @for (lv of dayLeave(); track lv.type) {
+        <div class="px-5 py-3 border-b last:border-b-0 border-slate-100 flex items-start gap-3 bg-violet-50/40" data-leave>
+          <div class="flex-1 min-w-0">
+            <div class="text-[10px] font-bold text-violet-600"><i class="pi pi-sun text-[9px]"></i> Approved leave</div>
+            <div class="text-[13px] font-bold text-slate-800">{{ lv.type }}</div>
+            <div class="text-[11px] text-slate-500">Counted automatically. <a routerLink="/timesheets/leave" class="font-bold text-violet-700 hover:underline">Change it on the Leave tab</a></div>
+          </div>
+          <span class="text-[14px] font-extrabold text-violet-700 shrink-0">{{ F.hours(lv.hours) }}</span>
+        </div>
+      }
+      @for (l of dayLines(); track l.entryId ?? $index) {
+        @if (editId() && editId() === l.entryId) {
+          <form (ngSubmit)="saveEdit(l)" class="px-5 py-3 border-b last:border-b-0 border-slate-100 bg-indigo-50/40 flex flex-col gap-2 text-[12px]">
+            <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              <span class="uppercase tracking-widest text-indigo-600">Edit entry</span>
+              @if (l.code) { <span class="font-mono text-slate-500">{{ l.code }}</span> }
+              <span class="text-slate-700">{{ l.title }}</span>
+            </div>
+            <div class="flex gap-2">
+              <app-activity-select class="w-48 shrink-0" [projectId]="l.projectId" [value]="editActivity()" (valueChange)="editActivity.set($event)" [own]="{ id: l.activityId, name: l.activity }" />
+              <app-duration-input [value]="editHours()" (valueChange)="editHours.set($event)" label="Time"></app-duration-input>
+              <input name="en" maxlength="500" placeholder="What did you do?" [ngModel]="editNote()" (ngModelChange)="editNote.set($event)" class="flex-1 px-2 py-1.5 border border-slate-200 rounded-md">
+            </div>
+            <div class="flex justify-end gap-2">
+              <button type="button" (click)="cancelEdit()" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-50">Cancel</button>
+              <button type="submit" [disabled]="busy() === l.entryId" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Save changes</button>
+            </div>
+          </form>
+        } @else {
+        <div class="px-5 py-3 border-b last:border-b-0 border-slate-100 flex items-start gap-3">
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              @if (l.code) { <a [routerLink]="['/work-items/item', l.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ l.code }}</a> }
+              <span>{{ l.projectName || l.projectCode }}</span>
+              @if (l.activity) { <span class="px-1 rounded border border-indigo-200 text-indigo-700" data-activity>{{ l.activity }}</span> }
+            </div>
+            <div class="text-[13px] font-bold text-slate-800">{{ l.title }}</div>
+            @if (l.note) { <div class="text-[12px] text-slate-600">{{ l.note }}</div> } @else { <div class="text-[11px] text-slate-400 italic">No note</div> }
+          </div>
+          <span class="text-[14px] font-extrabold text-indigo-700 shrink-0">{{ F.hours(l.hours) }}</span>
+          @if (editable() && l.entryId) {
+            <button (click)="startEdit(l)" [disabled]="!!busy()" title="Edit entry"
+                    class="w-7 h-7 rounded-md border border-slate-200 text-slate-400 hover:text-indigo-600 flex items-center justify-center shrink-0 disabled:opacity-50"><i class="pi pi-pencil text-[11px]"></i></button>
+            <button (click)="remove(l.workItemId, l.entryId)" [disabled]="busy() === l.entryId" title="Delete entry"
+                    class="w-7 h-7 rounded-md border border-slate-200 text-slate-400 hover:text-red-600 flex items-center justify-center shrink-0 disabled:opacity-50"><i class="pi pi-trash text-[11px]"></i></button>
+          }
+        </div>
+        }
+      } @empty {
+        @if (!dayLeave().length) {
+        <div class="py-12 flex flex-col items-center gap-2 text-slate-400">
+          <i class="pi pi-clock text-3xl"></i>
+          <p class="text-sm font-medium text-slate-500">@if (future()) { This day hasn't happened yet. } @else { No time logged for this day. }</p>
+        </div>
+        }
+      }
+    </div>
+
+    <!-- Log -->
+    <div class="flex-1 flex flex-col gap-5 min-w-0">
+      @if (editable()) {
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+          <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-plus-circle text-indigo-600"></i> Log time</div>
+          @if (choices().length) {
+            <form (ngSubmit)="log()" class="p-4 flex flex-col gap-2 text-[12px]">
+              <select name="i" [ngModel]="formItem()" (ngModelChange)="formItem.set($event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+                <option value="" disabled>Choose a work item…</option>
+                @for (c of choices(); track c.id) { <option [value]="c.id">{{ c.label }}</option> }
+              </select>
+              <app-activity-select [projectId]="formProject()" [value]="formActivity()" (valueChange)="formActivity.set($event)" />
+              <div class="flex gap-2">
+                <app-duration-input [value]="formHours()" (valueChange)="formHours.set($event)" label="Time"></app-duration-input>
+                <input name="n" maxlength="500" placeholder="What did you do?" [ngModel]="formNote()" (ngModelChange)="formNote.set($event)" class="flex-1 px-2 py-1.5 border border-slate-200 rounded-md">
+              </div>
+              <button type="submit" [disabled]="busy() === 'form'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Log for {{ dayName(date()).toLowerCase() === 'today' ? 'today' : F.shortDate(date()) }}</button>
+            </form>
+          } @else {
+            <p class="px-4 py-4 text-[12px] text-slate-400">Nothing is assigned to you. <a routerLink="/work-items" class="text-indigo-600 font-bold hover:underline">Find a work item</a> to log time on.</p>
+          }
+        </div>
+      }
+    </div>
+  </div>
+  }
+</div>

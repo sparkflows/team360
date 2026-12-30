@@ -1,0 +1,73 @@
+<div class="w-full pb-24 pt-5 px-6 font-sans text-slate-800 tracking-tight">
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading…</div>
+  } @else if (loadError() && !weeks().length) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i><p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+    </div>
+  } @else {
+  <div class="flex items-center justify-between mb-5">
+    <div>
+      <h1 class="text-xl font-extrabold">Timesheet history</h1>
+      <p class="text-[12px] text-slate-500">{{ totals().approved }} approved · {{ totals().pending }} awaiting approval · {{ totals().open }} with time not yet submitted</p>
+    </div>
+    <button (click)="exportAll()" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-download text-[11px]"></i> Export CSV</button>
+  </div>
+
+  <div class="flex gap-6 items-start">
+    <div class="w-[320px] shrink-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-hidden">
+      @for (g of groups(); track g.label) {
+        <div class="px-4 py-2 bg-slate-50 border-b border-slate-100 flex justify-between text-[10px] font-bold text-slate-500 uppercase tracking-widest">
+          <span>{{ g.label }}</span><span>{{ F.hours(g.hours) }}</span>
+        </div>
+        @for (w of g.weeks; track w.weekStart) {
+          <button (click)="select(w.weekStart)" class="w-full text-left px-4 py-3 border-b border-slate-100 hover:bg-slate-50"
+                  [class.bg-indigo-50]="selected() === w.weekStart">
+            <div class="flex items-center justify-between">
+              <span class="text-[13px] font-bold">{{ F.weekLabel(w.weekStart) }}</span>
+              <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="STATUS_CLASS[w.status]">{{ w.status }}</span>
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">{{ F.hours(w.totalHours) }} · {{ w.entries }} {{ w.entries === 1 ? 'entry' : 'entries' }}
+              @if (w.decidedByName) { · {{ w.status === 'Approved' ? 'approved' : w.status === 'Rejected' ? 'rejected' : 'reopened' }} by {{ w.decidedByName }} }
+            </div>
+          </button>
+        }
+      } @empty {
+        <p class="px-4 py-6 text-[12px] text-slate-400">No timesheets yet.</p>
+      }
+    </div>
+
+    <div class="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl shadow-sm p-5">
+      @if (detail(); as d) {
+        <div class="flex items-center justify-between mb-4 flex-wrap gap-2">
+          <div>
+            <div class="flex items-center gap-2">
+              <h2 class="text-[16px] font-extrabold">{{ F.weekLabel(d.weekStart) }}</h2>
+              <span class="px-2 py-0.5 rounded border text-[11px] font-bold" [class]="STATUS_CLASS[d.status]">{{ d.status }}</span>
+              @if (detailLoading()) { <i class="pi pi-spin pi-spinner text-slate-400 text-xs"></i> }
+            </div>
+            <div class="text-[11px] text-slate-500 mt-0.5">
+              @if (d.submittedAt) { Submitted {{ F.stamp(d.submittedAt) }} }
+              @if (d.decidedAt) { · {{ d.status === 'Draft' ? 'Reopened' : d.status }} by {{ d.decidedByName }} {{ F.stamp(d.decidedAt) }} }
+            </div>
+          </div>
+          <div class="flex gap-2">
+            <a routerLink="/timesheets/weekly" [queryParams]="{ week: d.weekStart }" class="px-3 py-1.5 rounded-md border border-slate-200 text-[12px] font-bold text-slate-600 hover:bg-slate-50">Open week grid</a>
+            @if (auth.can('Timesheets', 'edit') && (d.status === 'Draft' || d.status === 'Rejected')) {
+              <a routerLink="/timesheets/submit" [queryParams]="{ week: d.weekStart }" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold hover:bg-indigo-700">Submit</a>
+            }
+          </div>
+        </div>
+        @if (d.decisionNote && d.status !== 'Approved') {
+          <div class="mb-4 px-3 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-800"><strong>{{ d.decidedByName }}:</strong> {{ d.decisionNote }}</div>
+        }
+        <app-week-detail [week]="d" />
+      } @else if (detailLoading()) {
+        <div class="py-16 text-center text-slate-400"><i class="pi pi-spin pi-spinner"></i></div>
+      } @else {
+        <p class="py-16 text-center text-[13px] text-slate-400">Choose a week.</p>
+      }
+    </div>
+  </div>
+  }
+</div>

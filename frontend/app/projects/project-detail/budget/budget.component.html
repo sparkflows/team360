@@ -1,0 +1,121 @@
+<div class="budget" *ngIf="project() as p">
+  <ng-container *ngIf="status() as s">
+
+    <div class="alert" *ngIf="s.level === 'alert'">
+      <i class="pi pi-exclamation-triangle"></i>
+      <div>
+        <strong>Overrun alert: spend is past the {{ p.overrunThresholdPercent ?? 0 }}% threshold.</strong>
+        {{ s.spent | currency:'USD':'symbol':'1.0-0' }} spent against a {{ s.budget | currency:'USD':'symbol':'1.0-0' }} budget
+        (alert line {{ s.alertAt | currency:'USD':'symbol':'1.0-0' }}).
+      </div>
+    </div>
+    <div class="alert warn" *ngIf="s.level === 'over'">
+      <i class="pi pi-exclamation-circle"></i>
+      <div><strong>Over budget by {{ -s.remaining! | currency:'USD':'symbol':'1.0-0' }}.</strong>
+        The overrun alert fires above {{ s.alertAt | currency:'USD':'symbol':'1.0-0' }}.</div>
+    </div>
+
+    <div class="summary">
+      <div class="card">
+        <label>Budget ceiling</label>
+        <div class="v">{{ s.budget != null ? (s.budget | currency:'USD':'symbol':'1.0-0') : '—' }}</div>
+        <div class="sub">{{ p.accountingModel || 'No accounting model' }}</div>
+      </div>
+      <div class="card">
+        <label>Spent to date</label>
+        <div class="v" [ngClass]="s.level">{{ s.spent | currency:'USD':'symbol':'1.2-2' }}</div>
+        <div class="sub">{{ expenses().length }} expense{{ expenses().length === 1 ? '' : 's' }} recorded</div>
+      </div>
+      <div class="card">
+        <label>{{ s.remaining != null && s.remaining < 0 ? 'Over budget by' : 'Remaining' }}</label>
+        <div class="v" [class.alert-text]="s.remaining != null && s.remaining < 0">
+          {{ s.remaining != null ? ((s.remaining < 0 ? -s.remaining : s.remaining) | currency:'USD':'symbol':'1.2-2') : '—' }}
+        </div>
+        <div class="sub" *ngIf="s.pct != null">{{ s.pct | number:'1.0-1' }}% of budget used</div>
+        <div class="sub" *ngIf="s.pct == null">Set a budget to track remaining funds</div>
+      </div>
+    </div>
+
+    <div class="panel" *ngIf="s.budget != null">
+      <div class="panel-header"><h3>Burn against budget</h3></div>
+      <div class="burn">
+        <div class="track">
+          <div class="fill" [ngClass]="s.level" [style.width.%]="barPct(s.spent)"></div>
+          <div class="marker budget" [style.left.%]="barPct(s.budget)" title="Budget"></div>
+          <div class="marker alert-line" *ngIf="s.alertAt! > s.budget" [style.left.%]="barPct(s.alertAt)" title="Overrun alert"></div>
+        </div>
+        <div class="legend">
+          <span><i class="sw" [ngClass]="s.level"></i> Spent {{ s.spent | currency:'USD':'symbol':'1.0-0' }}</span>
+          <span><i class="sw line"></i> Budget {{ s.budget | currency:'USD':'symbol':'1.0-0' }}</span>
+          <span *ngIf="s.alertAt! > s.budget"><i class="sw line red"></i> Alert above {{ s.alertAt | currency:'USD':'symbol':'1.0-0' }}</span>
+        </div>
+      </div>
+    </div>
+  </ng-container>
+
+  <div class="grid">
+    <div class="panel ledger">
+      <div class="panel-header">
+        <h3>Expenses</h3>
+        @if (auth.can('Projects', 'edit')) { <button class="btn primary" (click)="openAdd()" [disabled]="formOpen() && !editingId()"><i class="pi pi-plus"></i> Record expense</button> }
+      </div>
+
+      <form class="exp-form" *ngIf="formOpen()" (ngSubmit)="save()">
+        <div class="form-title">{{ editingId() ? 'Edit expense' : 'New expense' }}</div>
+        <div class="row">
+          <label>Date<input type="date" name="date" [(ngModel)]="form.date" required /></label>
+          <label>Amount (USD)<input type="number" name="amount" min="0.01" step="0.01" [(ngModel)]="form.amount" placeholder="0.00" required /></label>
+          <label>Category
+            <select name="category" [(ngModel)]="form.category">
+              <option *ngFor="let c of categories" [ngValue]="c">{{ c }}</option>
+            </select>
+          </label>
+          <label>Vendor<input type="text" name="vendor" maxlength="200" [(ngModel)]="form.vendor" placeholder="Optional" /></label>
+        </div>
+        <label class="full">Description<input type="text" name="description" maxlength="500" [(ngModel)]="form.description" placeholder="What was this for? (optional)" /></label>
+        <div class="form-error" *ngIf="formError()"><i class="pi pi-exclamation-circle"></i> {{ formError() }}</div>
+        <div class="form-actions">
+          <button type="button" class="btn" (click)="closeForm()" [disabled]="saving()">Cancel</button>
+          <button type="submit" class="btn primary" [disabled]="saving()">
+            <i class="pi" [ngClass]="saving() ? 'pi-spin pi-spinner' : 'pi-check'"></i> {{ editingId() ? 'Save changes' : 'Add expense' }}
+          </button>
+        </div>
+      </form>
+
+      <div class="list-error" *ngIf="listError()"><i class="pi pi-exclamation-circle"></i> {{ listError() }} <a (click)="load()">Retry</a></div>
+      <div class="empty" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading expenses…</div>
+      <div class="empty" *ngIf="!loading() && !listError() && !expenses().length">
+        No expenses recorded yet. Record spend as it happens to track burn against the budget.
+      </div>
+
+      <table class="tbl" *ngIf="!loading() && expenses().length">
+        <thead><tr><th>Date</th><th>Category</th><th>Vendor</th><th>Description</th><th class="num">Amount</th><th></th></tr></thead>
+        <tbody>
+          <tr *ngFor="let e of expenses()" [class.editing]="editingId() === e.id">
+            <td class="nowrap">{{ e.date | date:'mediumDate' }}</td>
+            <td><span class="cat">{{ e.category }}</span></td>
+            <td>{{ e.vendor || '—' }}</td>
+            <td class="desc">{{ e.description || '' }}</td>
+            <td class="num">{{ e.amount | currency:'USD':'symbol':'1.2-2' }}</td>
+            <td class="actions">
+              @if (auth.can('Projects', 'edit')) { <button class="icon" (click)="openEdit(e)" title="Edit" aria-label="Edit expense"><i class="pi pi-pencil"></i></button> }
+              @if (auth.can('Projects', 'edit')) { <button class="icon danger" (click)="remove(e)" [disabled]="deletingId() === e.id" title="Delete" aria-label="Delete expense">
+                <i class="pi" [ngClass]="deletingId() === e.id ? 'pi-spin pi-spinner' : 'pi-trash'"></i>
+              </button> }
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="panel">
+      <div class="panel-header"><h3>By category</h3></div>
+      <div class="empty small" *ngIf="!byCategory().length">Nothing recorded yet.</div>
+      <div class="cat-row" *ngFor="let c of byCategory()">
+        <div class="cat-head"><span>{{ c.category }}</span><strong>{{ c.total | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+        <div class="cat-bar"><div [style.width.%]="c.pct"></div></div>
+        <div class="cat-share" *ngIf="status()?.spent">{{ (c.total / status()!.spent) * 100 | number:'1.0-0' }}% of spend</div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,66 @@
+<div class="rpt flex flex-col gap-5 font-sans pb-10 px-6 pt-2 text-slate-800 tracking-tight">
+
+  <div class="no-print flex items-center gap-6 border-b border-slate-200 text-sm font-bold text-slate-500 overflow-x-auto whitespace-nowrap pt-2">
+    @for (t of tabs; track t) {
+      <button (click)="setTab(t)" class="pb-2 border-b-2 -mb-px" [class]="tab() === t ? 'border-indigo-600 text-indigo-700' : 'border-transparent hover:text-slate-700 hover:border-slate-300'">{{ t }}</button>
+    }
+  </div>
+
+  <div class="flex justify-between items-start gap-4 flex-wrap">
+    <div>
+      <h1 class="text-2xl font-black m-0">{{ tab() === 'Report Center' ? 'Report Center' : tab() }}</h1>
+      <p class="text-xs font-semibold text-slate-500 mt-1">{{ from() }} → {{ to() }}@if (hasFilters()) { · filtered }@if (ds()) { · data as of {{ ds()!.today }} }</p>
+    </div>
+    <div class="no-print flex items-center gap-2">
+      <button (click)="load()" class="btn-sm"><i class="pi pi-refresh text-[11px]" [class.pi-spin]="refreshing()"></i> Refresh</button>
+      <button (click)="print()" class="btn-sm"><i class="pi pi-print text-[11px]"></i> Print / PDF</button>
+    </div>
+  </div>
+
+  <div class="no-print bg-white border border-slate-200 rounded-lg p-3 flex items-center gap-3 flex-wrap text-[12px] shadow-sm">
+    <span class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">Range</span>
+    <select [ngModel]="preset()" (ngModelChange)="setPreset($event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white font-medium">
+      @for (p of presets; track p.key) { <option [value]="p.key">{{ p.label }}</option> }
+    </select>
+    <input type="date" [ngModel]="from()" (ngModelChange)="setCustom('from', $event)" class="px-2 py-1 border border-slate-200 rounded-md">
+    <span class="text-slate-400">→</span>
+    <input type="date" [ngModel]="to()" (ngModelChange)="setCustom('to', $event)" class="px-2 py-1 border border-slate-200 rounded-md">
+    <span class="w-px h-6 bg-slate-200 mx-1"></span>
+    <select [ngModel]="filters().company" (ngModelChange)="setFilter('company', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+      <option value="">All companies</option>
+      @for (c of companyOptions(); track c) { <option [value]="c">{{ c === '—' ? 'No company' : c }}</option> }
+    </select>
+    <select [ngModel]="filters().project" (ngModelChange)="setFilter('project', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white max-w-[220px]">
+      <option value="">All projects</option>
+      @for (p of projectOptions(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+    </select>
+    <select [ngModel]="filters().team" (ngModelChange)="setFilter('team', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+      <option value="">All teams</option>
+      @for (t of teamOptions(); track t) { <option [value]="t">{{ t }}</option> }
+    </select>
+    @if (hasFilters()) { <button (click)="clearFilters()" class="text-indigo-600 font-bold hover:underline">Reset filters</button> }
+  </div>
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading report data…</div>
+  } @else if (loadError() && !ctx()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else if (ctx(); as c) {
+    @if (loadError()) { <p class="px-4 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ loadError() }}</p> }
+    @switch (tab()) {
+      @case ('Report Center') { <app-report-center [ctx]="c" (open)="setTab($event)" /> }
+      @case ('Delivery') { <app-report-delivery [ctx]="c" /> }
+      @case ('Utilization') { <app-report-utilization [ctx]="c" /> }
+      @case ('Estimation Accuracy') { <app-report-estimation [ctx]="c" /> }
+      @case ('Project Performance') { <app-report-projects [ctx]="c" /> }
+      @case ('Team Performance') { <app-report-teams [ctx]="c" /> }
+      @case ('Customer Performance') { <app-report-customers [ctx]="c" /> }
+      @case ('Timesheet Analysis') { <app-report-timesheets [ctx]="c" /> }
+      @case ('Cost & Profitability') { <app-report-cost [ctx]="c" /> }
+    }
+  }
+</div>

@@ -1,0 +1,140 @@
+<div class="px-6 py-4 flex flex-col gap-5 text-slate-800">
+  <div class="flex justify-between items-start gap-4">
+    <div>
+      <h1 class="text-2xl font-bold m-0">Administration</h1>
+      <p class="text-slate-500 m-0 mt-1 text-sm">Users and access, configuration, and anything that needs an admin's attention.</p>
+    </div>
+    <button (click)="load()" [disabled]="refreshing()" class="px-3 py-2 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">
+      <i class="pi pi-refresh text-[11px]" [class.pi-spin]="refreshing()"></i> Refresh</button>
+  </div>
+
+  @if (loading()) {
+    <div class="py-16 text-center text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+  } @else if (error() && !data()) {
+    <div class="py-12 text-center text-sm text-red-600">{{ error() }} <button (click)="load()" class="ml-2 font-bold text-indigo-600 hover:underline">Retry</button></div>
+  } @else if (data(); as d) {
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-4 gap-4">
+    <a routerLink="users" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Users</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.users.active }}</span><span class="text-[12px] text-slate-400 font-bold">active{{ d.users.inactive ? ' · ' + d.users.inactive + ' inactive' : '' }}</span></div>
+      <div class="text-[11px] text-slate-500 mt-1">{{ d.users.signedIn7d }} signed in this week · {{ d.users.signedIn30d }} in 30 days</div>
+      <div class="text-[11px] text-slate-400">{{ d.users.neverSignedIn }} never signed in{{ d.users.stale ? ' · ' + d.users.stale + ' idle 90+ days' : '' }}</div>
+    </a>
+    <a routerLink="roles" class="border rounded-xl p-4 shadow-sm block hover:border-indigo-300" [class]="d.config.admins === 0 && d.users.active ? 'bg-red-50/50 border-red-200' : 'bg-white border-slate-200'">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Access</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.config.roles }}</span><span class="text-[12px] text-slate-400 font-bold">roles · {{ d.config.rolesInUse }} in use</span></div>
+      <div class="text-[11px] mt-1" [class]="d.config.admins ? 'text-slate-500' : 'text-red-600 font-bold'">{{ d.config.admins ? d.config.admins + ' administrator' + (d.config.admins === 1 ? '' : 's') : 'No administrator' }}</div>
+      <div class="text-[11px] text-slate-400">{{ d.users.withoutRole }} of {{ d.users.active }} active users without a role</div>
+    </a>
+    <a routerLink="/teams" class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm hover:border-indigo-300 block">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Organisation</div>
+      <div class="flex items-baseline gap-2"><span class="text-3xl font-extrabold">{{ d.config.teams }}</span><span class="text-[12px] text-slate-400 font-bold">{{ d.config.teams === 1 ? 'team' : 'teams' }}</span></div>
+      <div class="text-[11px] text-slate-500 mt-1">{{ d.config.departments }} {{ d.config.departments === 1 ? 'department' : 'departments' }} · {{ d.config.companies }} {{ d.config.companies === 1 ? 'company' : 'companies' }}</div>
+      <div class="text-[11px] text-slate-400">{{ d.users.withoutTeam }} users without a team · {{ d.users.withRegion }} with a holiday region</div>
+    </a>
+    <a routerLink="ai-providers" class="border rounded-xl p-4 shadow-sm block hover:border-indigo-300" [class]="d.ai.testStatus === 'Failing' ? 'bg-red-50/50 border-red-200' : 'bg-white border-slate-200'">
+      <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">AI</div>
+      @if (d.ai.activeName) {
+        <div class="text-[16px] font-extrabold truncate">{{ d.ai.activeName }}</div>
+        <div class="text-[11px] text-slate-500 font-mono">{{ d.ai.activeModel }}</div>
+        <div class="text-[11px] mt-0.5 flex items-center gap-1">
+          <span class="inline-block w-2 h-2 rounded-full" [class]="d.ai.testStatus === 'Connected' ? 'bg-emerald-500' : d.ai.testStatus === 'Failing' ? 'bg-red-500' : 'bg-slate-300'"></span>{{ d.ai.testStatus || 'Untested' }}</div>
+      } @else {
+        <div class="text-[16px] font-bold text-slate-300">Not configured</div>
+        <div class="text-[11px] text-slate-500">AI features are off</div>
+      }
+    </a>
+  </div>
+
+  <div class="flex gap-5 items-start">
+    <div class="flex-1 min-w-0 flex flex-col gap-5">
+      <!-- Checks -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex items-center gap-3">
+          <h2 class="text-[14px] font-extrabold m-0">Needs attention</h2>
+          <span class="text-[11px] text-slate-500">{{ counts().critical }} critical · {{ counts().warning }} warnings · {{ counts().info }} notes</span>
+        </div>
+        <div class="p-3 flex flex-col gap-2">
+          @for (c of d.checks; track c.key) {
+            <div class="border rounded-lg px-3 py-2.5 flex gap-3 items-start" [class]="box(c.severity)">
+              <i class="pi text-[14px] mt-0.5" [class]="icon(c.severity)"></i>
+              <div class="flex-1 min-w-0">
+                <div class="text-[13px] font-bold">{{ c.title }}</div>
+                @if (c.detail) { <div class="text-[12px] text-slate-600">{{ c.detail }}</div> }
+              </div>
+              <a [routerLink]="c.link" class="shrink-0 text-[11px] font-bold text-indigo-600 hover:underline whitespace-nowrap">{{ c.linkLabel }} →</a>
+            </div>
+          } @empty {
+            <p class="px-2 py-4 text-center text-[12px] text-emerald-600 font-bold m-0"><i class="pi pi-check-circle"></i> Nothing needs attention.</p>
+          }
+        </div>
+      </div>
+
+      <!-- Sign-ins -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+          <h2 class="text-[14px] font-extrabold m-0">Recent sign-ins</h2>
+          <a routerLink="users" class="text-[11px] font-bold text-indigo-600 hover:underline">All users →</a>
+        </div>
+        @for (s of d.recentSignIns; track s.userId) {
+          <div class="px-4 py-2 border-b last:border-b-0 border-slate-50 flex items-center gap-3 text-[12px]">
+            <div class="w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 flex items-center justify-center text-[10px] font-bold shrink-0">{{ initials(s.name) }}</div>
+            <div class="flex-1 min-w-0"><div class="font-bold truncate">{{ s.name }}</div><div class="text-[10px] text-slate-400 truncate">{{ s.email }}{{ s.team ? ' · ' + s.team : '' }}</div></div>
+            @if (s.status === 'Inactive') { <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold bg-slate-50 text-slate-500 border-slate-200">Inactive</span> }
+            <span class="text-slate-500 w-28 text-right">{{ ago(s.lastActive) }}</span>
+          </div>
+        } @empty { <p class="px-4 py-5 text-center text-[12px] text-slate-400 m-0">No sign-ins recorded yet.</p> }
+        <p class="px-4 py-2 text-[10px] text-slate-400 m-0 border-t border-slate-50">Updated when someone signs in or uses the app (at most every 10 minutes).</p>
+      </div>
+    </div>
+
+    <div class="w-[340px] shrink-0 flex flex-col gap-5">
+      <!-- Configuration -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100"><h3 class="text-[13px] font-extrabold m-0">Configuration</h3></div>
+        @for (row of [
+          { label: 'Work item types', n: d.config.workItemTypes, link: 'work-item-types' },
+          { label: 'Workflows (built in)', n: d.config.lifecycles, link: 'workflows' },
+          { label: 'Statuses (built in)', n: d.config.statuses, link: 'statuses' },
+          { label: 'Working calendars', n: d.config.workingCalendars, link: 'calendars' },
+          { label: 'Upcoming calendar events', n: d.config.upcomingEvents, link: '/calendars' },
+          { label: 'Skills in catalog', n: d.config.skills, link: 'skills' },
+          { label: 'AI providers', n: d.ai.providers, link: 'ai-providers' }
+        ]; track row.label) {
+          <a [routerLink]="row.link" class="px-4 py-2 border-b last:border-b-0 border-slate-50 flex justify-between text-[12px] hover:bg-slate-50">
+            <span class="text-slate-600">{{ row.label }}</span><span class="font-extrabold" [class.text-slate-300]="!row.n">{{ row.n }}</span></a>
+        }
+      </div>
+
+      <!-- People by team / role -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+        <h3 class="text-[13px] font-extrabold m-0 mb-2">Active users by team</h3>
+        @for (t of d.teamCounts; track t.label) {
+          <div class="text-[12px] mb-1.5">
+            <div class="flex justify-between"><span [class.text-slate-400]="t.label === 'No team'">{{ t.label }}</span><strong>{{ t.count }}</strong></div>
+            <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-indigo-600" [style.width.%]="t.count / maxTeam() * 100"></div></div>
+          </div>
+        } @empty { <p class="text-[12px] text-slate-400 m-0">No active users.</p> }
+        <h3 class="text-[13px] font-extrabold mt-4 mb-2">Role assignments</h3>
+        @for (r of d.roleCounts; track r.label) {
+          <div class="flex justify-between text-[12px] py-0.5"><span class="text-slate-600">{{ r.label }}</span><strong [class.text-slate-300]="!r.count">{{ r.count }}</strong></div>
+        } @empty { <p class="text-[12px] text-slate-400 m-0">No roles defined.</p> }
+      </div>
+
+      <!-- Recent changes -->
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-4 py-3 border-b border-slate-100"><h3 class="text-[13px] font-extrabold m-0">Recently changed settings</h3></div>
+        @for (c of d.recentChanges; track $index) {
+          <a [routerLink]="c.link" class="px-4 py-2 border-b last:border-b-0 border-slate-50 flex gap-2 text-[12px] hover:bg-slate-50">
+            <div class="flex-1 min-w-0"><div class="font-bold truncate">{{ c.name }}</div><div class="text-[10px] text-slate-400">{{ c.area }}</div></div>
+            <span class="text-slate-500 text-[11px] shrink-0">{{ ago(c.at) }}</span>
+          </a>
+        } @empty { <p class="px-4 py-4 text-[12px] text-slate-400 m-0">No changes recorded.</p> }
+        <p class="px-4 py-2 text-[10px] text-slate-400 m-0 border-t border-slate-50">From last-modified times. Who made each change isn't recorded yet (no admin audit log).</p>
+      </div>
+    </div>
+  </div>
+  }
+</div>

@@ -1,0 +1,284 @@
+<div class="flex flex-col gap-5 font-sans pb-10 px-6 pt-4 text-slate-800 tracking-tight">
+
+  <div class="flex justify-between items-start gap-4 flex-wrap">
+    <div>
+      <h1 class="text-2xl font-black m-0">Skills &amp; competency matrix</h1>
+      <p class="text-xs font-semibold text-slate-500 mt-1 max-w-2xl">Proficiency (1–5) per person and skill. Demand comes from open work on projects whose tech tags match a skill; evidence is the hours people logged on those projects.</p>
+    </div>
+    <button (click)="load()" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-refresh text-[11px]"></i> Refresh</button>
+  </div>
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading skills…</div>
+  } @else if (loadError() && !data()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else if (data(); as d) {
+
+  @if (kpis(); as k) {
+  <div class="grid grid-cols-4 gap-4">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Skills tracked</div>
+      <div class="text-3xl font-extrabold">{{ k.skills }}</div>
+      <div class="text-[11px] text-slate-500">{{ k.categories }} {{ k.categories === 1 ? 'category' : 'categories' }}</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">People rated</div>
+      <div class="text-3xl font-extrabold">{{ k.ratedPeople }} <span class="text-[13px] text-slate-400">/ {{ k.people }}</span></div>
+      <div class="text-[11px] text-slate-500">{{ k.ratings }} ratings · {{ k.unratedEvidence }} with experience but unrated</div>
+    </div>
+    <button (click)="setTab('gaps')" class="text-left border rounded-xl p-4 shadow-sm hover:border-indigo-300" [class]="k.gaps ? 'bg-red-50/50 border-red-200' : 'bg-white border-slate-200'">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Critical gaps</div>
+      <div class="text-3xl font-extrabold" [class.text-red-700]="k.gaps">{{ k.gaps }}</div>
+      <div class="text-[11px] text-slate-500">open work, nobody rated 3+ · {{ k.spof }} single points</div>
+    </button>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Demand covered</div>
+      <div class="text-3xl font-extrabold">{{ k.covered }} <span class="text-[13px] text-slate-400">/ {{ k.withDemand }}</span></div>
+      <div class="text-[11px] text-slate-500">skills in demand with 3+ proficient people</div>
+    </div>
+  </div>
+  }
+
+  <div class="flex items-center gap-6 border-b border-slate-200 text-sm font-bold text-slate-500">
+    @for (t of tabs; track t.key) {
+      <button (click)="setTab(t.key)" class="pb-2 border-b-2 -mb-px" [class]="tab() === t.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent hover:text-slate-700'">{{ t.label }}</button>
+    }
+  </div>
+
+  @if (error()) { <p class="px-4 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ error() }}</p> }
+  @if (notice()) { <p class="px-4 py-2 rounded-md bg-slate-50 border border-slate-200 text-[12px] text-slate-600">{{ notice() }} <button (click)="notice.set(null)" class="ml-2 text-slate-400"><i class="pi pi-times text-[9px]"></i></button></p> }
+
+  @switch (tab()) {
+  @case ('matrix') {
+    @if (!d.skills.length) {
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm py-14 text-center">
+        <i class="pi pi-th-large text-3xl text-slate-300"></i>
+        <p class="mt-2 text-sm text-slate-500">The skill catalog is empty.</p>
+        <div class="mt-3 flex justify-center gap-2">
+          @if (auth.can('Skills Matrix', 'create')) { <button (click)="importTags()" [disabled]="busy() === 'import'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold disabled:opacity-50">Import from project tech tags</button> }
+          <button (click)="setTab('catalog')" class="px-3 py-1.5 rounded-md border border-slate-200 text-[12px] font-bold text-slate-600">Add skills by hand</button>
+        </div>
+      </div>
+    } @else {
+    <div class="bg-white border border-slate-200 rounded-lg p-3 flex items-center gap-3 flex-wrap text-[12px] shadow-sm">
+      <input [ngModel]="q()" (ngModelChange)="setFilter('q', $event)" placeholder="Search people" class="px-2 py-1.5 border border-slate-200 rounded-md w-44">
+      <select [ngModel]="team()" (ngModelChange)="setFilter('team', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All teams</option>@for (t of teams(); track t) { <option [value]="t">{{ t }}</option> }
+      </select>
+      <select [ngModel]="category()" (ngModelChange)="setFilter('category', $event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option value="">All categories</option>@for (c of categories(); track c) { <option [value]="c">{{ c }}</option> }
+      </select>
+      <select [ngModel]="minLevel()" (ngModelChange)="setMin($event)" class="px-2 py-1.5 border border-slate-200 rounded-md bg-white">
+        <option [ngValue]="0">Any level</option>@for (l of LEVELS; track l.level) { <option [ngValue]="l.level">Has L{{ l.level }}+</option> }
+      </select>
+      <label class="flex items-center gap-1.5 text-slate-500"><input type="checkbox" [checked]="showInactive()" (change)="showInactive.set($any($event.target).checked)"> Show inactive skills</label>
+      <div class="ml-auto flex items-center gap-1.5 text-[10px] font-bold">
+        @for (l of LEVELS; track l.level) { <span class="px-1.5 py-0.5 rounded" [class]="levelClass(l.level)">L{{ l.level }} {{ l.label }}</span> }
+        <span class="px-1.5 py-0.5 rounded border border-dashed border-indigo-300 text-indigo-600">has logged experience</span>
+      </div>
+    </div>
+
+    <div class="flex gap-5 items-start">
+      <div class="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+        <table class="text-[12px] w-full">
+          <thead>
+            <tr class="border-b border-slate-100">
+              <th rowspan="2" class="text-left px-4 py-2 text-[10px] font-bold text-slate-400 uppercase sticky left-0 bg-white min-w-[200px]">Person</th>
+              @for (g of groups(); track g.category) {
+                <th [attr.colspan]="g.skills.length" class="px-2 py-1.5 text-[10px] font-bold text-slate-500 uppercase tracking-widest border-l border-slate-100">{{ g.category }}</th>
+              }
+            </tr>
+            <tr class="border-b border-slate-100">
+              @for (g of groups(); track g.category) {
+                @for (s of g.skills; track s.id; let first = $first) {
+                  <th class="px-1.5 py-1.5 text-[11px] font-bold text-slate-700 min-w-[70px]" [class.border-l]="first" [class.border-slate-100]="first" [class.opacity-50]="!s.active" [title]="s.description || s.name">{{ s.name }}</th>
+                }
+              }
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            @for (p of people(); track p.id) {
+              <tr>
+                <td class="px-4 py-2 sticky left-0 bg-white">
+                  <div class="flex items-center gap-2">
+                    <div class="w-7 h-7 rounded-full bg-indigo-50 text-indigo-700 text-[10px] font-extrabold flex items-center justify-center shrink-0">{{ initials(p.name) }}</div>
+                    <div><div class="font-bold">{{ p.name }}</div><div class="text-[10px] text-slate-400">{{ teamOf(p) }}</div></div>
+                  </div>
+                </td>
+                @for (s of visibleSkills(); track s.id) {
+                  <td class="px-1.5 py-1.5 text-center">
+                    @let r = rating(p.id, s.id);
+                    @let ev = evidence(p.id, s.id);
+                    <button (click)="openCell(p.id, s.id)" class="w-14 py-1 rounded font-bold text-[11px]"
+                            [class]="r ? levelClass(r.level) : (ev && ev.hours >= 8 ? 'border border-dashed border-indigo-300 text-indigo-500' : 'text-slate-300 hover:bg-slate-50')"
+                            [class.ring-2]="cell()?.userId === p.id && cell()?.skillId === s.id" [class.ring-indigo-500]="cell()?.userId === p.id && cell()?.skillId === s.id"
+                            [title]="(r ? 'L' + r.level + ' ' + levelLabel(r.level) : 'Not rated') + (ev ? ' · ' + fmtH(ev.hours) + ' logged' : '')">
+                      {{ r ? 'L' + r.level : (ev && ev.hours >= 8 ? 'rate?' : '·') }}
+                      @if (ev) { <div class="text-[8px] font-medium opacity-70">{{ fmtH(ev.hours) }}</div> }
+                    </button>
+                  </td>
+                }
+              </tr>
+            } @empty {
+              <tr><td [attr.colspan]="visibleSkills().length + 1" class="py-10 text-center text-slate-400">Nobody matches these filters.</td></tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <div class="w-[300px] shrink-0 bg-white border border-slate-200 rounded-xl shadow-sm">
+        @if (editorView(); as e) {
+          <div class="px-4 py-3 border-b border-slate-100">
+            <div class="text-[13px] font-extrabold">{{ e.person.name }}</div>
+            <div class="text-[12px] text-slate-500">{{ e.skill.name }}@if (e.skill.category) { · {{ e.skill.category }} }</div>
+          </div>
+          <div class="p-4 flex flex-col gap-3">
+            <div class="grid grid-cols-5 gap-1">
+              @for (l of LEVELS; track l.level) {
+                <button (click)="setLevel(l.level)" [disabled]="busy() === 'rate'" [title]="l.label"
+                        class="py-2 rounded-md font-extrabold text-[12px] border disabled:opacity-50"
+                        [class]="e.rating?.level === l.level ? levelClass(l.level) + ' ring-2 ring-offset-1 ring-indigo-300' : 'border-slate-200 text-slate-500 hover:bg-slate-50'">L{{ l.level }}</button>
+              }
+            </div>
+            <div class="text-[11px] text-slate-500 text-center -mt-1">{{ e.rating ? levelLabel(e.rating.level) : 'Not rated' }}</div>
+            <textarea rows="2" maxlength="500" [ngModel]="editNote()" (ngModelChange)="editNote.set($event)" placeholder="Evidence or note (saved with the level)"
+                      class="w-full px-2 py-1.5 border border-slate-200 rounded-md text-[12px]"></textarea>
+            @if (e.rating) {
+              <div class="flex justify-between items-center text-[11px] text-slate-400">
+                <span>Set by {{ e.rating.ratedByName }}{{ e.rating.self ? ' (self)' : '' }}</span>
+                <button (click)="setLevel(0)" [disabled]="busy() === 'rate'" class="font-bold text-slate-500 hover:text-red-600">Clear rating</button>
+              </div>
+            }
+            <div class="pt-3 border-t border-slate-100 text-[12px]">
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mb-1">Evidence</div>
+              @if (e.evidence) { <p><strong>{{ fmtH(e.evidence.hours) }}</strong> logged on projects tagged {{ e.skill.name }}@if (e.evidence.lastLogged) {, last on {{ e.evidence.lastLogged }}}.</p> }
+              @else if (auth.seesAllHours() || e.person.id === auth.user()?.id) { <p class="text-slate-400">No logged time on projects tagged {{ e.skill.name }}.</p> }
+              @else { <p class="text-slate-400">Only leads and managers see other people's logged time.</p> }
+              <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest mt-2 mb-1">Demand</div>
+              @if (e.demand && e.demand.openItems) { <p>{{ e.demand.openItems }} open items · {{ fmtH(e.demand.remainingHours) }} {{ auth.seesAllHours() ? 'estimated left' : 'estimated' }}<br><span class="text-slate-400">{{ e.demand.projects.join(', ') }}</span></p> }
+              @else { <p class="text-slate-400">No open work on projects tagged {{ e.skill.name }}.</p> }
+            </div>
+          </div>
+        } @else {
+          <p class="px-4 py-12 text-center text-[12px] text-slate-400">Click a cell to rate someone or see their evidence.</p>
+        }
+      </div>
+    </div>
+    }
+  }
+
+  @case ('catalog') {
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+      <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3 flex-wrap">
+        <h2 class="text-[14px] font-extrabold m-0">Catalog · {{ d.skills.length }}</h2>
+        @if (auth.can('Skills Matrix', 'create')) { <button (click)="importTags()" [disabled]="busy() === 'import'" class="px-3 py-1.5 rounded-md border border-slate-200 text-[12px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50"><i class="pi pi-download text-[10px]"></i> Import project tech tags</button> }
+      </div>
+      @if (auth.can('Skills Matrix', 'create')) { <form (ngSubmit)="addSkill()" class="px-5 py-3 border-b border-slate-100 flex items-center gap-2 flex-wrap text-[12px] bg-slate-50/50">
+        <input name="n" [ngModel]="newName()" (ngModelChange)="newName.set($event)" maxlength="80" placeholder="Skill name (e.g. Kafka)" class="px-2 py-1.5 border border-slate-200 rounded-md w-48">
+        <input name="c" [ngModel]="newCategory()" (ngModelChange)="newCategory.set($event)" maxlength="60" placeholder="Category" list="skill-cats" class="px-2 py-1.5 border border-slate-200 rounded-md w-40">
+        <datalist id="skill-cats">@for (c of categories(); track c) { <option [value]="c"></option> }</datalist>
+        <input name="d" [ngModel]="newDescription()" (ngModelChange)="newDescription.set($event)" maxlength="500" placeholder="Description (optional)" class="flex-1 min-w-[200px] px-2 py-1.5 border border-slate-200 rounded-md">
+        <button type="submit" [disabled]="busy() === 'add'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50"><i class="pi pi-plus text-[10px]"></i> Add skill</button>
+      </form> }
+      <table class="w-full text-[12px]">
+        <thead><tr class="text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100">
+          <th class="text-left px-5 py-2">Skill</th><th class="text-left px-2 py-2">Category</th><th class="text-left px-2 py-2">Description</th>
+          <th class="px-2 py-2">Rated</th><th class="px-2 py-2">Proficient (3+)</th><th class="px-2 py-2">Open demand</th><th class="px-2 py-2">Active</th><th class="px-5 py-2"></th>
+        </tr></thead>
+        <tbody class="divide-y divide-slate-100">
+          @for (s of d.skills; track s.id) {
+            <tr [class.opacity-60]="!s.active">
+              @if (editingId() === s.id) {
+                <td class="px-5 py-2"><input [ngModel]="editName()" (ngModelChange)="editName.set($event)" maxlength="80" class="w-full px-2 py-1 border border-slate-300 rounded"></td>
+                <td class="px-2 py-2"><input [ngModel]="editCategory()" (ngModelChange)="editCategory.set($event)" maxlength="60" list="skill-cats" class="w-full px-2 py-1 border border-slate-300 rounded"></td>
+                <td class="px-2 py-2"><input [ngModel]="editDescription()" (ngModelChange)="editDescription.set($event)" maxlength="500" class="w-full px-2 py-1 border border-slate-300 rounded"></td>
+              } @else {
+                <td class="px-5 py-2 font-bold">{{ s.name }}</td>
+                <td class="px-2 py-2 text-slate-500">{{ s.category || '—' }}</td>
+                <td class="px-2 py-2 text-slate-500">{{ s.description || '' }}</td>
+              }
+              <td class="px-2 py-2 text-center">{{ s.rated }}</td>
+              <td class="px-2 py-2 text-center font-bold">{{ s.proficient }}</td>
+              <td class="px-2 py-2 text-center">
+                @let dm = demandOf(s.id);
+                {{ dm?.openItems ? dm!.openItems + ' items · ' + fmtH(dm!.remainingHours) : '—' }}
+              </td>
+              <td class="px-2 py-2 text-center"><input type="checkbox" [checked]="s.active" (change)="toggleActive(s)" [disabled]="busy() === 'active:' + s.id"></td>
+              <td class="px-5 py-2 text-right whitespace-nowrap">
+                @if (editingId() === s.id) {
+                  <button (click)="saveEdit(s)" [disabled]="busy() === 'edit:' + s.id" class="px-2 py-1 rounded-md bg-indigo-600 text-white text-[11px] font-bold disabled:opacity-50">Save</button>
+                  <button (click)="editingId.set(null)" class="ml-1 px-2 py-1 text-[11px] font-bold text-slate-500">Cancel</button>
+                } @else {
+                  @if (auth.can('Skills Matrix', 'edit')) { <button (click)="startEdit(s)" class="px-2 py-1 rounded-md border border-slate-200 text-[11px] font-bold text-slate-600 hover:bg-slate-50">Edit</button> }
+                  @if (auth.can('Skills Matrix', 'delete')) { <button (click)="remove(s)" [disabled]="busy() === 'del:' + s.id" (blur)="confirmDelete.set(null)"
+                          class="ml-1 px-2 py-1 rounded-md border text-[11px] font-bold disabled:opacity-50"
+                          [class]="confirmDelete() === s.id ? 'border-red-600 bg-red-600 text-white' : 'border-slate-200 text-slate-500 hover:text-red-600'">
+                    {{ confirmDelete() === s.id ? 'Delete' + (s.rated ? ' + ' + s.rated + ' ratings' : '') + '?' : 'Delete' }}
+                  </button> }
+                }
+              </td>
+            </tr>
+          } @empty {
+            <tr><td colspan="8" class="py-10 text-center text-slate-400">No skills yet. Add one above, or import the tech tags your projects already use.</td></tr>
+          }
+        </tbody>
+      </table>
+    </div>
+  }
+
+  @case ('gaps') {
+    <div class="flex gap-5 items-start">
+      <div class="flex-1 min-w-0 bg-white border border-slate-200 rounded-xl shadow-sm">
+        <div class="px-5 py-3 border-b border-slate-100"><h2 class="text-[14px] font-extrabold m-0">Coverage of skills in demand</h2></div>
+        <table class="w-full text-[12px]">
+          <thead><tr class="text-[10px] font-bold text-slate-400 uppercase border-b border-slate-100">
+            <th class="text-left px-5 py-2">Skill</th><th class="px-2 py-2">Status</th><th class="px-2 py-2">Open work</th><th class="text-left px-2 py-2">Proficient (3+)</th><th class="text-left px-2 py-2">Developing (1–2)</th>
+          </tr></thead>
+          <tbody class="divide-y divide-slate-100">
+            @for (c of coverage(); track c.skill.id) {
+              <tr>
+                <td class="px-5 py-2.5"><div class="font-bold">{{ c.skill.name }}</div><div class="text-[10px] text-slate-400">{{ c.skill.category || '' }}</div></td>
+                <td class="px-2 py-2.5 text-center"><span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="statusClass(c.status)">{{ c.status }}</span></td>
+                <td class="px-2 py-2.5 text-center">
+                  @if (c.demand?.openItems) { <strong>{{ c.demand!.openItems }}</strong> items · {{ fmtH(c.demand!.remainingHours) }}<div class="text-[10px] text-slate-400 truncate max-w-[200px] mx-auto" [title]="c.demand!.projects.join(', ')">{{ c.demand!.projects.join(', ') }}</div> } @else { <span class="text-slate-300">—</span> }
+                </td>
+                <td class="px-2 py-2.5">
+                  @for (x of c.proficient; track x.name) { <span class="inline-block mr-1 mb-0.5 px-1.5 py-0.5 rounded text-[10px] font-bold" [class]="levelClass(x.level)">{{ x.name }} L{{ x.level }}</span> }
+                  @empty { <span class="text-slate-300">nobody</span> }
+                </td>
+                <td class="px-2 py-2.5 text-[11px] text-slate-500">{{ c.developing.join(', ') || '—' }}</td>
+              </tr>
+            } @empty { <tr><td colspan="5" class="py-10 text-center text-slate-400">No active skills.</td></tr> }
+          </tbody>
+        </table>
+        <p class="px-5 py-3 text-[11px] text-slate-400 border-t border-slate-100"><b>Gap</b> = open work on projects tagged with the skill and nobody rated 3+ · <b>Single point</b> = one person · <b>Thin</b> = two · <b>Covered</b> = three or more. A project's tech tags link it to skills by name.</p>
+      </div>
+
+      <div class="w-[320px] shrink-0 flex flex-col gap-5">
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+          <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold">Experienced but not rated</div>
+          @for (x of unratedEvidence().slice(0, 12); track x.userId + x.skillId) {
+            <button (click)="setTab('matrix'); openCell(x.userId, x.skillId)" class="w-full text-left px-4 py-2 border-b last:border-b-0 border-slate-100 hover:bg-slate-50 text-[12px] flex justify-between gap-2">
+              <span><strong>{{ x.person }}</strong> · {{ x.skill }}</span><span class="text-indigo-600 font-bold shrink-0">{{ fmtH(x.hours) }} · rate</span>
+            </button>
+          } @empty { <p class="px-4 py-4 text-[12px] text-slate-400">Everyone with logged experience has a rating.</p> }
+        </div>
+        <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+          <div class="px-4 py-3 border-b border-slate-100 text-[13px] font-extrabold">Upskilling candidates</div>
+          @for (c of coverage(); track c.skill.id) {
+            @if ((c.status === 'Gap' || c.status === 'Single point') && c.developing.length) {
+              <div class="px-4 py-2 border-b border-slate-100 text-[12px]"><strong>{{ c.skill.name }}</strong>: {{ c.developing.join(', ') }}</div>
+            }
+          }
+          <p class="px-4 py-2 text-[11px] text-slate-400">People rated 1–2 in skills that are gaps or single points.</p>
+        </div>
+      </div>
+    </div>
+  }
+  }
+  }
+</div>

@@ -1,0 +1,134 @@
+<div class="flex flex-col gap-5 text-slate-800">
+  @if (loading()) {
+    <div class="py-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Building reports…</div>
+  } @else if (loadError()) {
+    <div class="py-12 text-center text-sm text-red-600">{{ loadError() }} <button (click)="load()" class="ml-2 font-bold text-indigo-600 hover:underline">Retry</button></div>
+  } @else {
+
+  <div class="flex justify-between items-center gap-3 flex-wrap">
+    <p class="text-[12px] text-slate-500 m-0">{{ range() ? F.shortDate(range()!.from) + ' – ' + F.shortDate(range()!.to) : '' }} · weekly buckets@if (auth.can('Reports', 'view')) { · same data as <a routerLink="/reports" class="font-bold text-indigo-600 hover:underline">Reports</a>}</p>
+    <button (click)="exportCsv()" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-download text-[11px]"></i> Export CSV</button>
+  </div>
+
+  <div class="grid gap-3" [class]="auth.seesBudgets() ? 'grid-cols-4' : 'grid-cols-3'">
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Completion</div>
+      <div class="text-2xl font-extrabold">{{ kpis().pct }}%</div>
+      <div class="text-[11px] text-slate-500">{{ kpis().done }} of {{ kpis().total }} items done</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Throughput</div>
+      <div class="text-2xl font-extrabold">{{ kpis().avg }}<span class="text-[12px] text-slate-400"> items / week</span></div>
+      <div class="text-[11px]" [class]="kpis().late ? 'text-red-600 font-bold' : 'text-slate-500'">
+        @if (kpis().open === 0) { Nothing open } @else if (kpis().forecastDone) { {{ kpis().open }} open → done around {{ F.shortDate(kpis().forecastDone!) }}{{ kpis().late ? ', after the end date' : '' }} }
+        @else { No items finished in the last 4 weeks, so no forecast }
+      </div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">{{ auth.seesAllHours() ? 'Hours' : 'Your hours' }}</div>
+      <div class="text-2xl font-extrabold">{{ hours(kpis().hours) }}</div>
+      <div class="text-[11px] text-slate-500">logged in range{{ auth.seesAllHours() ? ' · ' + hours(kpis().remaining) + ' estimated left' : '' }}</div>
+    </div>
+    @if (auth.seesBudgets()) {
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Budget</div>
+      @if (budget(); as b) {
+        <div class="text-2xl font-extrabold">{{ money(b.spent) }}</div>
+        <div class="text-[11px]" [class]="b.budget && b.atEnd != null && b.atEnd > b.budget ? 'text-red-600 font-bold' : 'text-slate-500'">
+          {{ b.budget ? pctOf(b.spent, b.budget) + '% of ' + money(b.budget) : 'No budget set' }}{{ b.atEnd != null && b.rate > 0 ? ' · ~' + money(b.atEnd) + ' by the end date' : '' }}</div>
+      }
+    </div>
+    }
+  </div>
+
+  <div class="grid grid-cols-2 gap-5">
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0">Burn-up</h3>
+      <p class="text-[11px] text-slate-500 mt-0.5 mb-2">Total items (scope) vs items done, cumulative. A widening gap means scope grows faster than work finishes.</p>
+      @if (kpis().total) { <app-week-chart [labels]="labels()" [series]="burnup()"></app-week-chart> }
+      @else { <p class="py-10 text-center text-[12px] text-slate-400 m-0">No work items yet.</p> }
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0">Items completed per week</h3>
+      <p class="text-[11px] text-slate-500 mt-0.5 mb-2">Throughput (velocity in items). Average of the last 4 weeks: {{ kpis().avg }}.</p>
+      <app-week-chart [labels]="labels()" [series]="[{ name: 'Completed', values: throughput(), color: '#4f46e5', kind: 'bar' }]"></app-week-chart>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0">{{ auth.seesAllHours() ? 'Hours logged per week' : 'Your hours per week' }}</h3>
+      <p class="text-[11px] text-slate-500 mt-0.5 mb-2">{{ auth.seesAllHours() ? 'Time entries' : 'Your time entries' }} on this project's work items.</p>
+      @if (kpis().hours) { <app-week-chart [labels]="labels()" [series]="[{ name: 'Hours', values: hoursWeekly(), color: '#4f46e5', kind: 'bar' }]" unit="h"></app-week-chart> }
+      @else { <p class="py-10 text-center text-[12px] text-slate-400 m-0">{{ auth.seesAllHours() ? 'No time logged in this range.' : "You haven't logged time in this range." }}</p> }
+    </div>
+    @if (auth.seesBudgets()) {
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0">Budget burn</h3>
+      @if (budget(); as b) {
+        <p class="text-[11px] text-slate-500 mt-0.5 mb-2">Cumulative spend{{ b.rate > 0 && b.atEnd != null ? ', with a forecast at the last 8 weeks\' average of ' + money(b.rate) + '/week to the end date' : '' }}.</p>
+        @if (b.spent || b.budget) { <app-week-chart [labels]="b.labels" [series]="b.series" [reference]="b.reference" unit="$"></app-week-chart> }
+        @else { <p class="py-10 text-center text-[12px] text-slate-400 m-0">No budget or expenses recorded. <a routerLink="../budget" class="font-bold text-indigo-600 hover:underline">Budget →</a></p> }
+      }
+    </div>
+    }
+  </div>
+
+  @if (activities(); as groups) {
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4" data-by-activity>
+    <h3 class="text-[13px] font-extrabold m-0">{{ auth.seesAllHours() ? 'Hours by activity' : 'Your hours by activity' }}</h3>
+    <p class="text-[11px] text-slate-500 mt-0.5 mb-3">{{ auth.seesAllHours() ? 'What the logged time was spent on.' : 'What your time was spent on.' }}</p>
+    <div class="grid gap-x-8 gap-y-4" style="grid-template-columns: repeat(auto-fill, minmax(280px, 1fr))">
+      @for (g of groups; track g.category) {
+        <div>
+          @if (g.category) { <div class="flex justify-between text-[11px] font-bold text-slate-500 mb-1.5"><span>{{ g.category }}</span><span>{{ hours(g.hours) }}</span></div> }
+          @for (a of g.items; track a.name) {
+            <div class="text-[12px] mb-1.5">
+              <div class="flex justify-between"><span class="font-bold truncate">{{ a.name }}</span><span><strong>{{ hours(a.hours) }}</strong> <span class="text-slate-400">· {{ a.pct }}%</span></span></div>
+              <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full" [class]="g.category ? 'bg-indigo-600' : 'bg-slate-400'" [style.width.%]="a.bar"></div></div>
+            </div>
+          }
+        </div>
+      }
+    </div>
+  </div>
+  }
+
+  <div class="grid gap-5" [class]="auth.seesAllHours() ? 'grid-cols-3' : 'grid-cols-1'">
+    @if (auth.seesAllHours()) {
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0 mb-2">Estimation accuracy</h3>
+      @if (accuracy().n) {
+        <div class="text-2xl font-extrabold">{{ accuracy().ratio != null ? (accuracy().ratio! * 100 | number: '1.0-0') + '%' : '—' }}</div>
+        <div class="text-[11px] text-slate-500 mb-2">logged vs estimated on {{ accuracy().n }} done {{ accuracy().n === 1 ? 'item' : 'items' }} ({{ hours(accuracy().logged) }} of {{ hours(accuracy().est) }})</div>
+        <div class="flex gap-3 text-[11px] mb-2"><span><strong>{{ accuracy().within }}</strong> within ±20%</span><span><strong>{{ accuracy().over }}</strong> over</span><span><strong>{{ accuracy().under }}</strong> under</span></div>
+        @for (r of accuracy().worst; track r.item.id) {
+          <div class="flex justify-between text-[11px] py-0.5 border-t border-slate-50"><a [routerLink]="['/work-items/item', r.item.code]" class="truncate hover:text-indigo-600"><span class="font-mono font-bold text-slate-500">{{ r.item.code }}</span> {{ r.item.title }}</a>
+            <span class="font-bold shrink-0 ml-2">{{ (r.ratio * 100) | number: '1.0-0' }}%</span></div>
+        }
+      } @else { <p class="text-[12px] text-slate-400 m-0">No finished items with an estimate yet.</p> }
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0 mb-2">Contributors</h3>
+      @for (c of contributors(); track c.name) {
+        <div class="text-[12px] mb-1.5">
+          <div class="flex justify-between"><span class="font-bold truncate">{{ c.name }}</span><span><strong>{{ hours(c.hours) }}</strong> <span class="text-slate-400">· {{ c.pct }}%</span></span></div>
+          <div class="h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full bg-indigo-600" [style.width.%]="c.bar"></div></div>
+        </div>
+      } @empty { <p class="text-[12px] text-slate-400 m-0">No time logged in this range.</p> }
+    </div>
+    }
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4">
+      <h3 class="text-[13px] font-extrabold m-0 mb-2">Requirements &amp; milestones</h3>
+      @if (reqs().total) {
+        <div class="text-[12px] mb-1"><strong>{{ reqs().total }}</strong> requirements · {{ reqs().pct != null ? reqs().pct + '% of ' + reqs().criteria + ' acceptance criteria verified' : 'no acceptance criteria' }}</div>
+        <div class="flex flex-wrap gap-1.5 mb-3">@for (s of reqs().by; track s[0]) { <span class="px-1.5 py-0.5 rounded bg-slate-100 text-[10px] font-bold text-slate-600">{{ s[0] }} {{ s[1] }}</span> }</div>
+      } @else { <p class="text-[12px] text-slate-400 mt-0 mb-3">No requirements.</p> }
+      @for (m of milestones(); track m.id) {
+        <div class="flex items-center gap-2 text-[12px] py-1 border-t border-slate-50">
+          <span class="flex-1 truncate font-bold">{{ m.name }}</span>
+          <span class="text-[10px] text-slate-400">{{ m.doneItems }}/{{ m.items }} · {{ F.shortDate(m.targetDate) }}</span>
+          <span class="px-1 rounded border text-[10px] font-bold" [class]="MS_CLASS[m.status]">{{ m.status }}</span>
+        </div>
+      } @empty { <p class="text-[12px] text-slate-400 m-0">No milestones. <a routerLink="../milestones" class="font-bold text-indigo-600 hover:underline">Add some →</a></p> }
+    </div>
+  </div>
+  }
+</div>

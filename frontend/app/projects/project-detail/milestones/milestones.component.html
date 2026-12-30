@@ -1,0 +1,145 @@
+<div class="flex flex-col gap-5 text-slate-800">
+  @if (loading()) {
+    <div class="py-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading milestones…</div>
+  } @else if (loadError()) {
+    <div class="py-12 text-center text-sm text-red-600">{{ loadError() }} <button (click)="load()" class="ml-2 font-bold text-indigo-600 hover:underline">Retry</button></div>
+  } @else {
+
+  <div class="flex justify-between items-end gap-4 flex-wrap">
+    <div class="grid grid-cols-4 gap-3 flex-1 min-w-[520px]">
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Milestones</div>
+        <div class="text-2xl font-extrabold">{{ kpis().reached }}<span class="text-[13px] text-slate-400"> / {{ kpis().total }} reached</span></div>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Next</div>
+        @if (kpis().next; as n) {
+          <div class="text-[14px] font-extrabold truncate" [title]="n.name">{{ n.name }}</div>
+          <div class="text-[11px] text-slate-500">{{ F.shortDate(n.targetDate) }} · {{ countdown(n) }}</div>
+        } @else { <div class="text-[14px] font-bold text-slate-300 mt-1">None upcoming</div> }
+      </div>
+      <div class="border rounded-xl p-3 shadow-sm" [class]="kpis().atRisk ? 'bg-amber-50/50 border-amber-200' : 'bg-white border-slate-200'">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">At risk</div>
+        <div class="text-2xl font-extrabold" [class.text-amber-700]="kpis().atRisk">{{ kpis().atRisk }}</div>
+      </div>
+      <div class="border rounded-xl p-3 shadow-sm" [class]="kpis().missed ? 'bg-red-50/50 border-red-200' : 'bg-white border-slate-200'">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Missed</div>
+        <div class="text-2xl font-extrabold" [class.text-red-700]="kpis().missed">{{ kpis().missed }}</div>
+      </div>
+    </div>
+    <div class="flex gap-2">
+      <a routerLink="../plan" class="px-3 py-2 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-chart-bar text-[11px]"></i> See plan</a>
+      @if (auth.can('Projects', 'edit')) { <button (click)="openNew()" class="px-3 py-2 rounded-md bg-indigo-600 text-white text-[12px] font-bold hover:bg-indigo-700"><i class="pi pi-plus text-[11px]"></i> Add milestone</button> }
+    </div>
+  </div>
+
+  @if (formOpen()) {
+    <div class="bg-white border border-indigo-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[13px] font-extrabold mb-3">{{ editingId() ? 'Edit milestone' : 'New milestone' }}</div>
+      <div class="grid grid-cols-4 gap-3 text-[12px]">
+        <label class="col-span-2 flex flex-col gap-1 font-bold text-slate-600">Name
+          <input [ngModel]="form().name" (ngModelChange)="patch({ name: $event })" maxlength="120" placeholder="e.g. Beta release" class="px-2 py-1.5 border border-slate-200 rounded-md font-normal"></label>
+        <label class="flex flex-col gap-1 font-bold text-slate-600">Target date
+          <input type="date" [ngModel]="form().targetDate" (ngModelChange)="patch({ targetDate: $event })" class="px-2 py-1.5 border border-slate-200 rounded-md font-normal"></label>
+        <div class="text-[11px] text-slate-400 self-end pb-2">
+          @if (project()?.endDate && form().targetDate > project()!.endDate!) { <span class="text-amber-700 font-bold">After the project end date ({{ F.shortDate(project()!.endDate!) }})</span> }
+        </div>
+        <label class="col-span-4 flex flex-col gap-1 font-bold text-slate-600">Description <span class="font-normal text-slate-400">(optional: what "done" means)</span>
+          <textarea [ngModel]="form().description ?? ''" (ngModelChange)="patch({ description: $event })" maxlength="1000" rows="2" class="px-2 py-1.5 border border-slate-200 rounded-md font-normal"></textarea></label>
+      </div>
+      @if (error()) { <p class="text-[12px] text-red-600 font-bold mt-2 mb-0">{{ error() }}</p> }
+      <div class="flex justify-end gap-2 mt-3 text-[12px]">
+        <button (click)="formOpen.set(false)" class="px-3 py-1.5 rounded-md border border-slate-200 font-bold text-slate-600">Cancel</button>
+        <button (click)="save()" [disabled]="busy() === 'save'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">{{ editingId() ? 'Save' : 'Add milestone' }}</button>
+      </div>
+    </div>
+  } @else if (error()) { <p class="text-[12px] text-red-600 font-bold m-0">{{ error() }}</p> }
+
+  @for (m of milestones(); track m.id) {
+    <div class="bg-white border rounded-xl shadow-sm" [class]="m.status === 'Missed' ? 'border-red-200' : m.status === 'At risk' ? 'border-amber-200' : 'border-slate-200'">
+      <div class="px-4 py-3 flex items-start gap-4 flex-wrap">
+        <div class="w-9 h-9 rounded-lg flex items-center justify-center shrink-0" [class]="STATUS_CLASS[m.status]"><i class="pi" [class]="m.status === 'Reached' ? 'pi-check' : 'pi-flag'"></i></div>
+        <div class="flex-1 min-w-[220px]">
+          <div class="flex items-center gap-2 flex-wrap">
+            <span class="text-[15px] font-extrabold">{{ m.name }}</span>
+            <span class="px-1.5 py-0.5 rounded border text-[10px] font-bold" [class]="STATUS_CLASS[m.status]">{{ m.status }}</span>
+          </div>
+          <div class="text-[12px] text-slate-500">{{ F.longDate(m.targetDate) }} · <span class="font-bold" [class.text-red-600]="m.status === 'Missed'">{{ countdown(m) }}</span>
+            @if (m.reachedByName) { <span> by {{ m.reachedByName }}</span> }</div>
+          @if (m.description) { <div class="text-[12px] text-slate-600 mt-1">{{ m.description }}</div> }
+          @if (m.reasons.length) {
+            <div class="mt-1 flex flex-wrap gap-x-3 text-[11px]" [class]="m.status === 'Reached' || m.status === 'On track' ? 'text-slate-500' : 'text-amber-800'">
+              @for (r of m.reasons; track r) { <span><i class="pi pi-info-circle text-[9px]"></i> {{ r }}</span> }
+            </div>
+          }
+        </div>
+        <div class="w-56">
+          <div class="flex justify-between text-[11px] font-bold text-slate-500"><span>{{ m.doneItems }}/{{ m.items }} items done</span><span>{{ pct(m.doneItems, m.items) }}%</span></div>
+          <div class="mt-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full rounded-full" [class]="m.status === 'Reached' ? 'bg-emerald-500' : 'bg-indigo-500'" [style.width.%]="pct(m.doneItems, m.items)"></div></div>
+          <div class="text-[10px] text-slate-400 mt-1">{{ hours(m.loggedHours) }} {{ auth.seesAllHours() ? 'logged' : 'logged by you' }} · {{ hours(m.remainingHours) }} {{ auth.seesAllHours() ? 'left' : 'of open estimates' }}{{ m.unestimated ? ' · ' + m.unestimated + ' unestimated' : '' }}</div>
+        </div>
+        <div class="flex items-center gap-3 text-[11px] font-bold">
+          @if (auth.can('Projects', 'edit')) { <button (click)="toggleReached(m)" [disabled]="busy() === 'reach:' + m.id" [class]="m.status === 'Reached' ? 'text-slate-500 hover:underline' : 'px-2 py-1 rounded-md bg-emerald-600 text-white'"
+                  [title]="m.status !== 'Reached' && m.openItems ? m.openItems + ' linked items are still open' : ''">{{ m.status === 'Reached' ? 'Reopen' : 'Mark reached' }}</button> }
+          @if (auth.can('Projects', 'edit')) { <button (click)="edit(m)" class="text-indigo-600 hover:underline">Edit</button> }
+          @if (auth.can('Projects', 'edit')) { <button (click)="remove(m)" [disabled]="busy() === 'del:' + m.id" [class]="confirmDelete() === m.id ? 'px-2 py-1 rounded-md bg-red-600 text-white' : 'text-red-600 hover:underline'">{{ confirmDelete() === m.id ? 'Confirm delete' : 'Delete' }}</button> }
+        </div>
+      </div>
+
+      <div class="border-t border-slate-100">
+        @for (i of linkedTo(m); track i.id) {
+          <div class="px-4 py-1.5 text-[12px] flex items-center gap-3 border-b last:border-b-0 border-slate-50" [class.opacity-60]="i.status === 'Done'">
+            <a [routerLink]="['/work-items/item', i.code]" class="font-mono text-[10px] font-bold text-slate-500 hover:text-indigo-600 w-20 shrink-0">{{ i.code }}</a>
+            <span class="flex-1 min-w-0 truncate font-bold" [class.line-through]="i.status === 'Done'">{{ i.title }}</span>
+            <span class="px-1.5 py-0.5 rounded text-[10px] font-bold" [class]="F.statusClass(i.status)">{{ i.status }}</span>
+            <span class="w-28 text-slate-500 truncate">{{ i.assigneeName || 'Unassigned' }}</span>
+            <span class="w-28 text-right" [class]="dueClass(i, m)" [title]="i.dueDate && i.dueDate > m.targetDate && i.status !== 'Done' ? 'Due after the milestone target' : ''">{{ i.dueDate ? 'Due ' + F.shortDate(i.dueDate) : 'No due date' }}</span>
+            @if (auth.can('Projects', 'edit')) { <button (click)="unlink(m, i)" [disabled]="!!busy()" class="text-slate-400 hover:text-red-600" title="Unlink from this milestone"><i class="pi pi-times text-[10px]"></i></button> }
+          </div>
+        } @empty {
+          <div class="px-4 py-2.5 text-[12px] text-slate-400">No work items linked. Link the items that deliver this milestone to track its progress.</div>
+        }
+
+        @if (picking() === m.id) {
+          <div class="px-4 py-3 bg-slate-50/70 border-t border-slate-100">
+            <div class="flex items-center gap-2 mb-2 text-[12px]">
+              <input [ngModel]="pickQuery()" (ngModelChange)="pickQuery.set($event)" placeholder="Filter work items" class="px-2 py-1 border border-slate-200 rounded-md w-60 bg-white">
+              <span class="text-slate-500">{{ picked().size }} selected</span>
+              <div class="ml-auto flex gap-2">
+                <button (click)="picking.set(null)" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white font-bold text-slate-600">Cancel</button>
+                <button (click)="savePicker(m)" [disabled]="busy() === 'items:' + m.id" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Save links</button>
+              </div>
+            </div>
+            <div class="max-h-64 overflow-y-auto bg-white border border-slate-200 rounded-md divide-y divide-slate-50">
+              @for (i of pickList(); track i.id) {
+                <label class="px-3 py-1.5 text-[12px] flex items-center gap-3 cursor-pointer hover:bg-slate-50">
+                  <input type="checkbox" [checked]="picked().has(i.id!)" (change)="toggle(i.id!)">
+                  <span class="font-mono text-[10px] font-bold text-slate-500 w-20">{{ i.code }}</span>
+                  <span class="flex-1 truncate">{{ i.title }}</span>
+                  <span class="text-[10px] text-slate-400">{{ i.status }}</span>
+                  @if (i.milestoneId && i.milestoneId !== m.id) { <span class="text-[10px] text-amber-700" title="Ticking it moves it here">in {{ nameOf(i.milestoneId) }}</span> }
+                </label>
+              } @empty { <p class="px-3 py-4 text-[12px] text-slate-400 m-0">No work items in this project yet.</p> }
+            </div>
+          </div>
+        } @else {
+          @if (auth.can('Projects', 'edit')) { <button (click)="openPicker(m)" class="w-full px-4 py-2 text-left text-[11px] font-bold text-indigo-600 hover:bg-indigo-50/40 border-t border-slate-100"><i class="pi pi-link text-[10px]"></i> Link work items</button> }
+        }
+      </div>
+    </div>
+  } @empty {
+    @if (!formOpen()) {
+      <div class="bg-white border border-dashed border-slate-300 rounded-xl py-14 text-center">
+        <i class="pi pi-flag text-3xl text-slate-300"></i>
+        <p class="text-[14px] font-bold text-slate-600 mt-2 mb-1">No milestones yet</p>
+        <p class="text-[12px] text-slate-400 m-0">Add dated checkpoints (e.g. "Beta", "Go-live") and link the work items that deliver them.</p>
+        @if (auth.can('Projects', 'edit')) { <button (click)="openNew()" class="mt-4 px-3 py-2 rounded-md bg-indigo-600 text-white text-[12px] font-bold"><i class="pi pi-plus text-[11px]"></i> Add milestone</button> }
+      </div>
+    }
+  }
+
+  @if (milestones().length && unlinked().length) {
+    <p class="text-[12px] text-slate-500 m-0"><i class="pi pi-info-circle text-[11px]"></i> {{ unlinked().length }} open work {{ unlinked().length === 1 ? 'item isn\'t' : 'items aren\'t' }} linked to any milestone.</p>
+  }
+  }
+</div>

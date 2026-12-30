@@ -1,0 +1,97 @@
+<div class="w-full pb-24 pt-4 px-6 font-sans text-slate-800 tracking-tight">
+
+  <div class="grid grid-cols-4 gap-4 mb-5">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Time logged</div>
+      <div class="text-3xl font-extrabold">{{ F.hours(stats().hours) }}</div>
+      <div class="text-[10px] text-slate-400 font-medium">last {{ days() }} days</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Workdays with time</div>
+      <div class="text-3xl font-extrabold">{{ stats().loggedDays }}<span class="text-[14px] text-slate-400">/{{ stats().workdays }}</span></div>
+      <div class="text-[10px] text-slate-400 font-medium">Mon–Fri in the window</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Comments</div>
+      <div class="text-3xl font-extrabold">{{ stats().comments }}</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Items moved to Done</div>
+      <div class="text-3xl font-extrabold">{{ stats().finished }}</div>
+    </div>
+  </div>
+
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+    <div class="px-4 pt-3 border-b border-slate-100 flex items-center justify-between flex-wrap gap-2">
+      <div class="flex flex-wrap gap-1">
+        @for (f of filters; track f.key) {
+          <button (click)="setFilter(f.key)" class="px-3 py-2 text-[12px] font-bold border-b-2 -mb-px"
+                  [class]="filter() === f.key ? 'border-indigo-600 text-indigo-700' : 'border-transparent text-slate-500 hover:text-slate-700'">
+            {{ f.label }} <span class="ml-1 text-[10px] px-1.5 py-0.5 rounded-full" [class]="filter() === f.key ? 'bg-indigo-50' : 'bg-slate-100'">{{ counts()[f.key] }}</span>
+          </button>
+        }
+      </div>
+      <div class="flex items-center gap-1 pb-2 text-[11px] font-bold">
+        @for (w of windows; track w) {
+          <button (click)="setDays(w)" class="px-2 py-1 rounded-md" [class]="days() === w ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-50'">{{ w }}d</button>
+        }
+      </div>
+    </div>
+
+    <p class="px-4 py-2 text-[11px] text-slate-400 border-b border-slate-100">
+      <i class="pi pi-info-circle text-[10px]"></i> Time and comments are yours. Changes to items assigned to you are listed too, but the activity log doesn't record who made them yet.
+    </p>
+
+    @if (loading()) {
+      <div class="py-14 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i></div>
+    } @else if (loadError()) {
+      <div class="py-10 text-center">
+        <p class="text-sm text-red-600">{{ loadError() }}</p>
+        <button (click)="loading.set(true); load()" class="mt-3 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+      </div>
+    } @else {
+      @for (g of groups(); track g.date) {
+        <div class="px-5 pt-4 pb-2">
+          <div class="flex items-baseline justify-between mb-2">
+            <h2 class="text-[12px] font-extrabold text-slate-700 uppercase tracking-wide">{{ dayHeading(g.date) }}</h2>
+            <span class="text-[11px] font-bold text-slate-400">{{ g.events.length }} {{ g.events.length === 1 ? 'event' : 'events' }}@if (g.hours) { · {{ F.hours(g.hours) }} logged }</span>
+          </div>
+          <div class="relative pl-6 border-l border-slate-200 ml-3 flex flex-col gap-3 pb-2">
+            @for (e of g.events; track e.id) {
+              <div class="relative">
+                <div class="absolute -left-[37px] top-0 w-6 h-6 rounded-full border flex items-center justify-center" [class]="icon(e).cls">
+                  <i class="pi text-[10px]" [class]="icon(e).icon"></i>
+                </div>
+                <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+                  <span>{{ e.kind === 'TIME' ? '' : F.timeOf(e.at) }}</span>
+                  <span class="uppercase tracking-wider">{{ label(e) }}</span>
+                  @if (e.code) { <a [routerLink]="['/work-items/item', e.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ e.code }}</a> }
+                  @if (e.projectCode) { <span class="font-medium">{{ e.projectCode }}</span> }
+                  @if (e.kind === 'TIME') { <span class="text-indigo-700">+{{ F.hours(e.hours) }}</span> }
+                </div>
+                <div class="text-[13px] text-slate-800">
+                  @if (e.kind === 'TIME' || e.kind === 'COMMENT') {
+                    <a [routerLink]="e.code ? ['/work-items/item', e.code] : null" class="font-bold hover:text-indigo-700">{{ e.title }}</a>
+                  } @else {
+                    {{ e.summary }}
+                  }
+                </div>
+                @if (e.note) {
+                  <div class="mt-1 text-[12px] text-slate-600 bg-slate-50 border border-slate-100 rounded px-2 py-1 whitespace-pre-wrap line-clamp-4">{{ e.note }}</div>
+                }
+                @for (line of changeLines(e); track line) {
+                  <div class="text-[11px] text-slate-500">{{ line }}</div>
+                }
+              </div>
+            }
+          </div>
+        </div>
+      } @empty {
+        <div class="py-14 flex flex-col items-center gap-2 text-slate-400">
+          <i class="pi pi-history text-3xl"></i>
+          <p class="text-sm font-medium text-slate-500">No activity in the last {{ days() }} days.</p>
+        </div>
+      }
+    }
+  </div>
+</div>

@@ -1,0 +1,21 @@
+<div class="h-full flex flex-col bg-slate-50 min-h-screen">
+  <!-- Top Navigation Header -->
+  <div class="bg-white border-b border-slate-200 px-8 h-14 flex items-center justify-between sticky top-0 z-50">
+     <div class="flex h-full">
+        <!-- Tabs -->
+        <a routerLink="/my-work/dashboard" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" [routerLinkActiveOptions]="{exact: true}" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">My Dashboard</a>
+        <a routerLink="/my-work/tasks" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">My Tasks</a>
+        <a routerLink="/my-work/focus" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">Today's Focus</a>
+        <a routerLink="/my-work/calendar" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">Calendar &amp; Plan</a>
+        <a routerLink="/my-work/regular-jobs" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">Regular Jobs</a>
+        <a routerLink="/my-work/blocked" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">Blocked Work</a>
+        <a routerLink="/my-work/completed" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">Completed Work</a>
+        <a routerLink="/my-work/activity" routerLinkActive="border-indigo-600 text-indigo-700 font-bold" class="h-full flex items-center px-4 text-[13px] font-medium text-slate-500 hover:text-indigo-600 border-b-2 border-transparent transition-colors">My Activity</a>
+     </div>
+    </div>
+
+  <!-- Main Content Outlet -->
+  <div class="flex-1 overflow-auto w-full">
+     <router-outlet></router-outlet>
+  </div>
+</div>

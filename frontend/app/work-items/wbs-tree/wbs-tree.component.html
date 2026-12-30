@@ -1,0 +1,145 @@
+<div class="wbs">
+  <div class="head">
+    <div>
+      <h1>Work breakdown</h1>
+      <p class="sub">Project › requirement › work item, with hours and progress rolled up at every level.</p>
+    </div>
+    <div class="head-actions">
+      <button class="btn" (click)="exportCsv()" [disabled]="loading() || !tree().length"><i class="pi pi-download"></i> Export CSV</button>
+      <a class="btn primary" routerLink="../list" [queryParams]="projectFilter() ? { new: 1, projectId: projectFilter() } : { new: 1 }">
+        <i class="pi pi-plus"></i> New work item</a>
+    </div>
+  </div>
+
+  <div class="cards" *ngIf="!loading() && summary() as s">
+    <div class="card">
+      <label>Work items</label>
+      <div class="v">{{ s.items }}</div>
+      <div class="sub2">{{ s.done }} done<span *ngIf="s.blocked" class="red"> · {{ s.blocked }} blocked</span></div>
+      <div class="bar"><div [style.width.%]="s.pct ?? 0" [class.full]="s.pct === 100"></div></div>
+    </div>
+    <div class="card">
+      <label>{{ auth.seesAllHours() ? 'Hours' : 'Your hours' }}</label>
+      <div class="v">{{ s.logged | hm }}<span class="of"> / {{ s.estimate | hm }}</span></div>
+      <div class="sub2" [class.red]="s.estimate && s.logged > s.estimate">
+        {{ !auth.seesAllHours() ? 'logged by you / estimated' : s.estimate ? ((s.logged - s.estimate) > 0 ? '+' : '') + (s.logged - s.estimate | number:'1.0-1') + 'h vs estimate' : 'No estimates yet' }}
+      </div>
+    </div>
+    <div class="card">
+      <label>Decomposition</label>
+      <div class="v">{{ s.approved ? s.approvedDecomposed + ' / ' + s.approved : '—' }}</div>
+      <div class="sub2">{{ s.approved ? 'approved requirements broken down' : 'No approved requirements' }}
+        <span *ngIf="s.notBrokenDown" class="amber"> · {{ s.notBrokenDown }} requirement{{ s.notBrokenDown === 1 ? '' : 's' }} without items</span></div>
+    </div>
+    <div class="card">
+      <label>Needs attention</label>
+      <div class="v" [class.red]="s.openP0">{{ s.openP0 }} <span class="of">open P0</span></div>
+      <div class="sub2">{{ s.unlinked }} work item{{ s.unlinked === 1 ? '' : 's' }} not linked to a requirement</div>
+    </div>
+  </div>
+
+  <div class="toolbar">
+    <div class="search">
+      <i class="pi pi-search"></i>
+      <input type="search" [ngModel]="search()" (ngModelChange)="setSearch($event)" placeholder="Search requirements and work items…" aria-label="Search" />
+    </div>
+    <select [ngModel]="projectFilter()" (ngModelChange)="setProject($event)" [class.set]="projectFilter()" aria-label="Filter by project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <label class="check"><input type="checkbox" [ngModel]="hideDone()" (ngModelChange)="hideDone.set($event)" /> Hide done</label>
+    <div class="seg" role="group" aria-label="Expand level">
+      <button (click)="expandTo(1)" title="Show every work item">Expand all</button>
+      <button (click)="expandTo(0)" title="Show projects and requirements">Requirements</button>
+      <button (click)="expandTo(-1)" title="Show projects only">Projects</button>
+    </div>
+    <button class="btn ghost" (click)="clear()" [disabled]="!filtersActive()"><i class="pi pi-filter-slash"></i> Clear</button>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading breakdown…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+  <div class="state" *ngIf="!loading() && !loadError() && !tree().length">
+    <ng-container *ngIf="filtersActive(); else nothing">Nothing matches these filters. <a (click)="clear()">Clear filters</a></ng-container>
+    <ng-template #nothing>No requirements or work items yet. <a routerLink="/requirements/create">Add a requirement</a> or
+      <a routerLink="../list" [queryParams]="{ new: 1 }">a work item</a>.</ng-template>
+  </div>
+
+  <div class="table-wrap" *ngIf="!loading() && tree().length">
+    <table>
+      <thead>
+        <tr><th>Node</th><th class="num">{{ auth.seesAllHours() ? 'Hours (logged / est.)' : 'Hours (yours / est.)' }}</th><th class="w-prog">Progress</th><th class="w-owner">Owner · status</th><th class="w-act"></th></tr>
+      </thead>
+      <tbody>
+        <tr *ngFor="let n of rows(); trackBy: trackKey" [ngClass]="'lvl-' + n.level + ' k-' + n.kind">
+          <td>
+            <div class="node" [style.padding-left.px]="n.level * 24">
+              <button class="tw" *ngIf="n.children.length; else spacer" (click)="toggle(n)" [attr.aria-expanded]="isOpen(n)"
+                      [attr.aria-label]="(isOpen(n) ? 'Collapse ' : 'Expand ') + (n.code || n.title)">
+                <i class="pi" [ngClass]="isOpen(n) ? 'pi-chevron-down' : 'pi-chevron-right'"></i>
+              </button>
+              <ng-template #spacer><span class="tw-space"></span></ng-template>
+
+              <ng-container [ngSwitch]="n.kind">
+                <ng-container *ngSwitchCase="'project'">
+                  <i class="pi pi-briefcase kind-ic"></i>
+                  <a class="t" [routerLink]="['/projects', n.code]">{{ n.title }}</a>
+                  <span class="code">{{ n.code }}</span>
+                </ng-container>
+                <ng-container *ngSwitchCase="'requirement'">
+                  <span class="tag req">REQ</span>
+                  <a class="code link" [routerLink]="['/requirements', n.code]">{{ n.code }}</a>
+                  <a class="t" [routerLink]="['/requirements', n.code]">{{ n.title }}</a>
+                  <span class="nb" *ngIf="!n.children.length">Not broken down</span>
+                </ng-container>
+                <ng-container *ngSwitchCase="'unlinked'">
+                  <i class="pi pi-inbox kind-ic muted"></i>
+                  <span class="t muted">{{ n.title }}</span>
+                </ng-container>
+                <ng-container *ngSwitchCase="'item'">
+                  <span class="tag" [attr.data-type]="n.item!.type">{{ n.item!.type }}</span>
+                  <a class="code link" [routerLink]="['/work-items/item', n.code]">{{ n.code }}</a>
+                  <a class="t" [routerLink]="['/work-items/item', n.code]">{{ n.title }}</a>
+                </ng-container>
+              </ng-container>
+            </div>
+          </td>
+          <td class="num">
+            <ng-container *ngIf="n.rollup.estimate || n.rollup.logged; else noHours">
+              <span [class.red]="n.rollup.estimate && n.rollup.logged > n.rollup.estimate">{{ n.rollup.logged | hm }}</span>
+              / {{ n.rollup.estimate | hm }}
+              <div class="var" *ngIf="n.rollup.estimate && auth.seesAllHours()" [class.red]="variance(n) > 0">{{ variance(n) > 0 ? '+' : '' }}{{ variance(n) | hm }}</div>
+            </ng-container>
+            <ng-template #noHours><span class="muted">—</span></ng-template>
+          </td>
+          <td class="w-prog">
+            <ng-container *ngIf="n.kind !== 'item'; else itemStatus">
+              <ng-container *ngIf="n.rollup.items; else empty">
+                <div class="pbar"><div [style.width.%]="n.rollup.pct" [class.full]="n.rollup.pct === 100"></div></div>
+                <div class="pnum">{{ n.rollup.pct | number:'1.0-0' }}% · {{ n.rollup.done }}/{{ n.rollup.items }} done
+                  <span class="red" *ngIf="n.rollup.blocked"> · {{ n.rollup.blocked }} blocked</span></div>
+              </ng-container>
+              <ng-template #empty><span class="muted">No work items</span></ng-template>
+            </ng-container>
+            <ng-template #itemStatus><span class="status" [ngClass]="statusClass(n.item!.status)">{{ n.item!.status }}</span></ng-template>
+          </td>
+          <td class="w-owner">
+            <ng-container [ngSwitch]="n.kind">
+              <span *ngSwitchCase="'project'" class="muted">{{ n.project?.sponsorName || '' }}<ng-container *ngIf="n.project?.status as st"> · {{ st }}</ng-container></span>
+              <span *ngSwitchCase="'requirement'"><span class="prio" [ngClass]="'p-' + n.requirement!.priority">{{ n.requirement!.priority }}</span> {{ n.requirement!.status }}</span>
+              <span *ngSwitchCase="'item'" class="owner">
+                <span class="avatar" *ngIf="n.item!.assigneeName">{{ initials(n.item!.assigneeName) }}</span>
+                {{ n.item!.assigneeName || 'Unassigned' }}
+              </span>
+            </ng-container>
+          </td>
+          <td class="w-act">
+            <a *ngIf="n.kind === 'requirement'" class="add" routerLink="../list" [queryParams]="{ new: 1, requirementId: n.code }"
+               title="Add a work item to this requirement"><i class="pi pi-plus"></i></a>
+            <a *ngIf="n.kind === 'project'" class="add" routerLink="../list" [queryParams]="{ new: 1, projectId: n.code }"
+               title="Add a work item to this project"><i class="pi pi-plus"></i></a>
+          </td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</div>

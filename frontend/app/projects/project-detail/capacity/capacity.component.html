@@ -1,0 +1,72 @@
+<div class="cap" *ngIf="project() as p">
+  @if (failed()) {
+    <div class="panel empty"><p>Couldn't load the teams.</p><button type="button" class="btn" (click)="load(p.id!)">Try again</button></div>
+  } @else if (!data()) {
+    <div class="panel empty"><i class="pi pi-spin pi-spinner"></i> Loading teams…</div>
+  } @else {
+  <div class="kpis">
+    <div class="kpi"><label>Teams</label><div class="v">{{ teams().length }}</div></div>
+    <div class="kpi"><label>People</label><div class="v">{{ totals().people }}</div></div>
+    <div class="kpi"><label>Booked this week</label><div class="v" [ngClass]="level(totals().week)">{{ totals().week != null ? totals().week + '%' : '—' }}</div></div>
+    <div class="kpi"><label>Booked, next {{ data()!.weeks }} weeks</label><div class="v" [ngClass]="level(totals().ahead)">{{ totals().ahead != null ? totals().ahead + '%' : '—' }}</div></div>
+    <div class="kpi"><label>Open work here</label><div class="v">{{ totals().open }}</div>
+      <div class="sub">{{ totals().late }} late · {{ totals().blocked }} blocked</div></div>
+  </div>
+
+  <div class="panel">
+    <div class="panel-header">
+      <h3>Teams on this project</h3>
+      <div class="links">
+        @if (auth.can('Capacity', 'view')) { <a routerLink="/capacity" class="link">Capacity by person</a> }
+        @if (auth.can('Projects', 'edit')) { <a [routerLink]="['/projects', p.code, 'edit']" class="link"><i class="pi pi-pencil"></i> Change teams</a> }
+      </div>
+    </div>
+
+    @if (!teams().length) {
+      <div class="empty">
+        <i class="pi pi-users"></i>
+        <p>No teams are assigned to this project yet.</p>
+        @if (auth.can('Projects', 'edit')) { <a [routerLink]="['/projects', p.code, 'edit']" class="btn">Assign teams</a> }
+      </div>
+    } @else {
+      <div class="scroll">
+      <table class="tbl">
+        <thead>
+          <tr><th>Team</th><th>Lead</th><th>Department</th><th>People</th><th>Booked this week</th><th>Booked, next {{ data()!.weeks }} weeks</th><th>Open work here</th></tr>
+        </thead>
+        <tbody>
+          @for (t of teams(); track t.id) {
+            <tr>
+              <td><div class="team"><span class="av">{{ initials(t.name) }}</span><strong>{{ t.name }}</strong></div></td>
+              @if (t.load; as l) {
+                <td>{{ t.leadName || '—' }}@if (t.leadName && t.leadRole) { <div class="sub">{{ t.leadRole }}</div> }</td>
+                <td>{{ t.department || '—' }}</td>
+                <td>{{ t.people }}@if (l.withAccount < t.people) { <div class="sub">{{ t.people - l.withAccount }} without an account</div> }</td>
+                @for (b of [[l.weekBooked, l.weekHours], [l.booked, l.hours]]; track $index) {
+                  <td class="load">
+                    @let x = pct(b[0], b[1]);
+                    @if (x == null) { <span class="sub">{{ l.withAccount ? 'No working hours' : 'Nobody to book' }}</span> } @else {
+                      <div class="load-row"><span [ngClass]="level(x)">{{ x }}%</span><span class="sub">{{ b[0] | number:'1.0-1' }}h of {{ b[1] | number:'1.0-1' }}h</span></div>
+                      <div class="bar"><div class="fill" [ngClass]="level(x)" [style.width.%]="x > 100 ? 100 : x"></div></div>
+                      @if ($index === 1 && l.notPlanned) { <div class="sub">+ {{ l.notPlanned }} {{ l.notPlanned === 1 ? 'item' : 'items' }} not counted</div> }
+                    }
+                  </td>
+                }
+                <td>{{ l.open }}@if (l.late || l.blocked) { <div class="sub"><span [class.red]="l.late">{{ l.late }} late</span> · <span [class.red]="l.blocked">{{ l.blocked }} blocked</span></div> }</td>
+              } @else {
+                <td colspan="6" class="sub red">This team has been deleted.@if (auth.can('Projects', 'edit')) { Use Change teams to remove it from the project. }</td>
+              }
+            </tr>
+          }
+        </tbody>
+      </table>
+      </div>
+    }
+    @if (data()!.outside || data()!.unassigned) {
+      <p class="footnote">Also open on this project: {{ data()!.outside }} with people outside {{ teams().length ? 'these teams' : 'any assigned team' }}, {{ data()!.unassigned }} not assigned to anyone.</p>
+    }
+  </div>
+
+  <p class="footnote">Booked counts the team's work on every project, against its working hours after holidays and leave. Items without a due date or an estimate can't be counted.</p>
+  }
+</div>

@@ -1,0 +1,97 @@
+<div class="w-full pb-24 pt-4 px-6 font-sans text-slate-800 tracking-tight">
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading…</div>
+  } @else if (loadError()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white">Try again</button>
+    </div>
+  } @else {
+
+  <div class="flex items-center justify-between gap-3 mb-4 flex-wrap">
+    <div class="flex gap-1 bg-white border border-slate-200 rounded-lg p-1 shadow-sm">
+      @for (r of ranges; track r.key) {
+        <button (click)="setRange(r.key)" class="px-3 py-1.5 rounded-md text-[12px] font-bold"
+                [class]="range() === r.key ? 'bg-indigo-600 text-white' : 'text-slate-500 hover:bg-slate-50'">{{ r.label }}</button>
+      }
+    </div>
+    <button (click)="exportCsv()" [disabled]="!done().length" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white text-[12px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40 flex items-center gap-1.5">
+      <i class="pi pi-download text-[11px]"></i> Export CSV
+    </button>
+  </div>
+
+  @if (stats(); as s) {
+  <div class="grid grid-cols-4 gap-4 mb-5">
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Items finished</div>
+      <div class="text-3xl font-extrabold">{{ s.count }}</div>
+      @if (s.onTime) { <div class="text-[10px] font-bold text-slate-500">{{ s.onTime.met }} of {{ s.onTime.of }} with a due date on time</div> }
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Hours on them</div>
+      <div class="text-3xl font-extrabold">{{ F.hours(s.hours) }}</div>
+      <div class="text-[10px] text-slate-400 font-medium">all time logged on these items</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Avg lead time</div>
+      <div class="text-3xl font-extrabold">{{ s.leadDays == null ? '—' : s.leadDays < 1 ? Math.max(1, Math.round(s.leadDays * 24)) + 'h' : (s.leadDays | number: '1.0-1') + 'd' }}</div>
+      <div class="text-[10px] text-slate-400 font-medium">created → done</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-1">Estimate accuracy</div>
+      @if (s.accuracy; as a) {
+        <div class="text-3xl font-extrabold">{{ a.within }}<span class="text-[14px] text-slate-400">/{{ a.of }}</span></div>
+        <div class="text-[10px] font-bold text-slate-500">within ±20% · logged {{ (a.ratio * 100) | number: '1.0-0' }}% of estimate</div>
+      } @else {
+        <div class="text-3xl font-extrabold text-slate-300">—</div>
+        <div class="text-[10px] text-slate-400 font-medium">needs estimate + logged time</div>
+      }
+    </div>
+  </div>
+  }
+
+  @for (g of groups(); track g.date) {
+    <div class="mb-5">
+      <div class="flex items-baseline justify-between mb-2 px-1">
+        <h2 class="text-[13px] font-extrabold text-slate-700">{{ dayHeading(g.date) }}</h2>
+        <span class="text-[11px] font-bold text-slate-400">{{ g.items.length }} {{ g.items.length === 1 ? 'item' : 'items' }} · {{ F.hours(g.hours) }}</span>
+      </div>
+      <div class="bg-white border border-slate-200 rounded-xl shadow-sm divide-y divide-slate-100">
+        @for (i of g.items; track i.id) {
+          <div class="px-5 py-3 flex items-center gap-4">
+            <i class="pi pi-check-circle text-emerald-500"></i>
+            <div class="flex-1 min-w-0">
+              <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+                <a [routerLink]="['/work-items/item', i.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ i.code }}</a>
+                <span>{{ i.projectName || i.projectCode }}</span>
+                <span class="font-medium">{{ i.type }}</span>
+                <span class="font-medium">{{ F.timeOf(i.completedAt) }}</span>
+                @if (i.dueDate && i.completedAt!.slice(0, 10) > i.dueDate) { <span class="text-red-500">finished after due date ({{ F.shortDate(i.dueDate) }})</span> }
+              </div>
+              <a [routerLink]="['/work-items/item', i.code]" class="block text-[13px] font-bold text-slate-800 hover:text-indigo-700 truncate">{{ i.title }}</a>
+              @if (error()?.id === i.id) { <p class="text-[11px] text-red-600">{{ error()!.message }}</p> }
+            </div>
+            <div class="text-right text-[11px] shrink-0 w-40">
+              <div><strong class="mr-1">{{ F.hours(i.loggedHours) }}</strong><span class="text-slate-400">/ {{ i.estimateHours != null ? F.hours(i.estimateHours) : 'no estimate' }}</span></div>
+              @if (variance(i); as v) { <div class="font-bold" [class]="v.cls">{{ v.text }}</div> }
+            </div>
+            <div class="text-right text-[11px] text-slate-500 shrink-0 w-20">
+              @if (leadTime(i); as lt) { <div title="Created → done"><i class="pi pi-stopwatch text-[10px]"></i> {{ lt }}</div> }
+            </div>
+            <button (click)="reopen(i)" [disabled]="busy() === i.id" title="Move back to In Progress"
+                    class="px-2 py-1 rounded-md border border-slate-200 text-[11px] font-bold text-slate-500 hover:bg-slate-50 disabled:opacity-50 shrink-0">Reopen</button>
+          </div>
+        }
+      </div>
+    </div>
+  } @empty {
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm py-14 flex flex-col items-center gap-2 text-slate-400">
+      <i class="pi pi-inbox text-3xl"></i>
+      <p class="text-sm font-medium text-slate-500">Nothing finished in this period.</p>
+      @if (range() !== 'all') { <button (click)="setRange('all')" class="text-xs font-bold text-indigo-600 hover:underline">Show all time</button> }
+    </div>
+  }
+  }
+</div>

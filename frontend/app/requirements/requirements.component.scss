@@ -1,0 +1,11 @@
+/* Reqs page specific overrides */
+select.filter {
+  appearance: none; -webkit-appearance: none;
+  background: #f8fafc url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' stroke='%2394a3b8' stroke-width='1.5' fill='none'/%3E%3C/svg%3E") no-repeat right 10px center;
+  border: 1px solid #e2e8f0; border-radius: 8px; padding: 6px 28px 6px 12px;
+  font-size: 11px; font-weight: 700; color: #475569; font-family: inherit; cursor: pointer; max-width: 220px;
+  &:hover { background-color: #f1f5f9; }
+  &:focus { outline: none; border-color: #818cf8; }
+  &.set { border-color: #818cf8; background-color: #eef2ff; color: #3730a3; }
+}
+input[type="search"]::-webkit-search-cancel-button { display: none; }

@@ -1,0 +1,236 @@
+<div class="wi">
+  <div class="head">
+    <div>
+      <h1>Work items <span class="count" *ngIf="!loading">{{ items.length }}</span></h1>
+      <p class="sub">Tasks, stories and bugs across your projects. Link them to requirements to track how each is delivered.</p>
+    </div>
+    <div class="head-actions">
+      @if (auth.can('Work Items', 'create')) { <a class="btn" routerLink="/work-items/import" title="Create work items from an Excel or CSV file"><i class="pi pi-file-import"></i> Import</a> }
+      @if (auth.can('Work Items', 'create')) { <button class="btn primary" (click)="openCreate()" [disabled]="loading"><i class="pi pi-plus"></i> New work item</button> }
+    </div>
+  </div>
+
+  <!-- Status strip: click to filter -->
+  <div class="strip" *ngIf="!loading && items.length">
+    <button *ngFor="let s of statuses" class="chip" [ngClass]="statusClass(s)" [class.on]="filters.status === s" (click)="setStatusFilter(s)">
+      <span class="dot"></span> {{ s }} <strong>{{ countFor(s) }}</strong>
+    </button>
+  </div>
+
+  <!-- Toolbar -->
+  <div class="toolbar">
+    <div class="search">
+      <i class="pi pi-search"></i>
+      <input type="search" [(ngModel)]="filters.search" placeholder="Search code, title, project, requirement, assignee…" aria-label="Search work items" />
+    </div>
+    <select [(ngModel)]="filters.project" [class.set]="filters.project" aria-label="Filter by project">
+      <option value="">Project: All</option>
+      <option *ngFor="let p of projects" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+    </select>
+    <select [(ngModel)]="filters.type" [class.set]="filters.type" aria-label="Filter by type">
+      <option value="">Type: All</option>
+      <option *ngFor="let t of types" [value]="t">{{ t }}</option>
+    </select>
+    <select [(ngModel)]="filters.assignee" [class.set]="filters.assignee" aria-label="Filter by person (assigned or added)">
+      <option value="">Person: All</option>
+      <option [value]="UNASSIGNED">Unassigned</option>
+      <option *ngFor="let u of users" [value]="u.id">{{ u.name }}</option>
+    </select>
+    <select [(ngModel)]="filters.priority" [class.set]="filters.priority" aria-label="Filter by priority">
+      <option value="">Priority: All</option>
+      <option *ngFor="let p of priorities" [value]="p.value">{{ p.label }}</option>
+    </select>
+    <label class="check"><input type="checkbox" [ngModel]="!!filters.pending" (ngModelChange)="setPending($event)" /> Pending only</label>
+    <button class="btn ghost" (click)="clearFilters()" [disabled]="!filtersActive"><i class="pi pi-filter-slash"></i> Clear</button>
+  </div>
+
+  <!-- Grouping -->
+  <div class="grouping">
+    <button class="btn" [class.on]="isScrum" [attr.aria-pressed]="isScrum" (click)="toggleScrum()" title="Pending items by project, then by person"><i class="pi pi-users"></i> Daily scrum</button>
+    <label>Group by
+      <select [ngModel]="groupBy" (ngModelChange)="setGroup($event, thenBy)" [class.set]="groupBy">
+        <option value="">None</option>
+        <option *ngFor="let o of groupOptions" [value]="o.value">{{ o.label }}</option>
+      </select></label>
+    <label *ngIf="groupBy">then by
+      <select [ngModel]="thenBy" (ngModelChange)="setGroup(groupBy, $event)" [class.set]="thenBy">
+        <option value="">Nothing</option>
+        <ng-container *ngFor="let o of groupOptions"><option *ngIf="o.value !== groupBy" [value]="o.value">{{ o.label }}</option></ng-container>
+      </select></label>
+    <button class="btn ghost" *ngIf="groupBy" (click)="toggleAll()">{{ anyCollapsed ? 'Expand all' : 'Collapse all' }}</button>
+  </div>
+
+  <div class="alert" *ngIf="rowError"><i class="pi pi-exclamation-circle"></i> {{ rowError }} <i class="pi pi-times close" (click)="rowError = null"></i></div>
+
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th class="w-code">Item</th>
+          <th>Title</th>
+          <th>Project</th>
+          <th>Assignee</th>
+          <th>Priority</th>
+          <th class="w-status">Status</th>
+          <th class="num" [title]="auth.seesAllHours() ? 'Logged / estimate' : 'Logged by you / estimate'">{{ auth.seesAllHours() ? 'Hours' : 'Your hours' }}</th>
+          <th>Due</th>
+          <th class="w-actions"></th>
+        </tr>
+      </thead>
+      <tbody>
+        <tr *ngIf="loading"><td colspan="9" class="state"><i class="pi pi-spin pi-spinner"></i> Loading work items…</td></tr>
+        <tr *ngIf="!loading && loadError"><td colspan="9" class="state error"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</td></tr>
+        <tr *ngIf="!loading && !loadError && !items.length">
+          <td colspan="9" class="state">No work items yet. @if (auth.can('Work Items', 'create')) { <a (click)="openCreate()">Create the first one</a> }</td>
+        </tr>
+        <tr *ngIf="!loading && !loadError && items.length && !visible.length">
+          <td colspan="9" class="state">No work items match these filters. <a (click)="clearFilters()">Clear filters</a></td>
+        </tr>
+
+        <ng-container *ngFor="let r of rows; trackBy: trackRow">
+        <tr *ngIf="r.group as g" class="group" [class.sub]="g.level === 1">
+          <td colspan="9">
+            <button (click)="toggleGroup(g)" [attr.aria-expanded]="!isCollapsed(g)">
+              <i class="pi" [ngClass]="isCollapsed(g) ? 'pi-chevron-right' : 'pi-chevron-down'"></i>
+              <span class="name">{{ g.label }}</span><span class="muted" *ngIf="g.hint">{{ g.hint }}</span>
+              <span class="n">{{ g.total }} {{ g.total === 1 ? 'item' : 'items' }}</span>
+              <span class="n late" *ngIf="g.overdue">{{ g.overdue }} overdue</span>
+              <span class="n blocked" *ngIf="g.blocked">{{ g.blocked }} blocked</span>
+              <span class="n done" *ngIf="g.done">{{ g.done }} done</span>
+            </button>
+          </td>
+        </tr>
+        <tr *ngIf="r.item as w" [class.editing]="editing?.id === w.id">
+          <td class="w-code">
+            <span class="type" [attr.data-type]="w.type">{{ w.type }}</span>
+            <div class="code">{{ w.code }}</div>
+          </td>
+          <td class="title-cell">
+            <a class="title" [routerLink]="['/work-items/item', w.code]">{{ w.title }}</a>
+            <span class="added" *ngIf="r.added" title="This person was added to the item; it's assigned to someone else or to nobody">added member</span>
+            <span class="waiting" *ngIf="w.status !== 'Done' && waiting.get(w.id!) as n" [title]="'Waiting on ' + n + ' unfinished blocker(s)'">
+              <i class="pi pi-lock"></i> waiting on {{ n }}</span>
+            <div class="req" *ngIf="w.requirementCode">
+              <i class="pi pi-file"></i> <a [routerLink]="['/requirements', w.requirementCode]">{{ w.requirementCode }}</a>
+            </div>
+          </td>
+          <td><a class="proj" [routerLink]="['/projects', w.projectCode]">{{ w.projectName }}</a><div class="muted">{{ w.projectCode }}</div></td>
+          <td>{{ w.assigneeName || '—' }}
+            <div class="muted" *ngIf="addedNames(w) as names" title="Also working on it">+ {{ names }}</div></td>
+          <td><span class="prio" [ngClass]="'p-' + w.priority" [title]="priorityLabel(w.priority)">{{ w.priority }}</span></td>
+          <td class="w-status">
+            <select class="status-select" [ngClass]="statusClass(w.status)" [ngModel]="w.status" (ngModelChange)="changeStatus(w, $event)"
+                    [disabled]="statusBusyId === w.id || !auth.canChangeStatus(w)" [attr.aria-label]="'Status of ' + w.code">
+              <option *ngFor="let s of statuses" [value]="s">{{ s }}</option>
+            </select>
+          </td>
+          <td class="num" [class.over]="overrun(w)" [title]="overrun(w) ? 'Logged more than estimated' : ''">
+            <ng-container *ngIf="w.estimateHours != null || w.loggedHours != null; else noHours">
+              {{ w.loggedHours | hm }} / {{ w.estimateHours | hm:'—' }}
+            </ng-container>
+            <ng-template #noHours><span class="muted">—</span></ng-template>
+          </td>
+          <td [class.overdue]="overdue(w)">
+            {{ w.dueDate ? (w.dueDate | date:'MMM d') : '—' }}
+            <i *ngIf="overdue(w)" class="pi pi-clock" title="Overdue"></i>
+          </td>
+          <td class="w-actions">
+            @if (auth.can('Work Items', 'edit')) { <button class="icon" (click)="openEdit(w)" title="Edit" aria-label="Edit work item"><i class="pi pi-pencil"></i></button> }
+            @if (auth.can('Work Items', 'delete')) { <button class="icon danger" (click)="remove(w)" [disabled]="deletingId === w.id" title="Delete" aria-label="Delete work item">
+              <i class="pi" [ngClass]="deletingId === w.id ? 'pi-spin pi-spinner' : 'pi-trash'"></i>
+            </button> }
+          </td>
+        </tr>
+        </ng-container>
+      </tbody>
+    </table>
+    <div class="foot" *ngIf="!loading && items.length">Showing <strong>{{ visible.length }}</strong> of <strong>{{ items.length }}</strong></div>
+  </div>
+
+  <!-- Create / edit panel -->
+  <div class="backdrop" *ngIf="formOpen" (click)="!saving && closeForm()"></div>
+  <aside class="panel" *ngIf="formOpen" role="dialog" [attr.aria-label]="editing ? 'Edit ' + editing.code : 'New work item'" (keydown.escape)="!saving && closeForm()">
+    <div class="panel-head">
+      <h2>{{ editing ? 'Edit ' + editing.code : 'New work item' }}</h2>
+      <button class="icon" (click)="closeForm()" [disabled]="saving" aria-label="Close"><i class="pi pi-times"></i></button>
+    </div>
+
+    <form (ngSubmit)="save()" novalidate class="panel-body">
+      <div class="alert" *ngIf="formError"><i class="pi pi-exclamation-circle"></i> {{ formError }}</div>
+
+      <label class="field"><span>Title <span class="req-mark">*</span></span>
+        <input name="title" type="text" maxlength="200" [(ngModel)]="form.title" [class.invalid]="titleError" placeholder="e.g. Build the Kafka consumer" />
+        <span class="err" *ngIf="titleError">{{ titleError }}</span>
+      </label>
+
+      <div class="row2">
+        <label class="field"><span>Project <span class="req-mark">*</span></span>
+          <select name="project" [ngModel]="form.projectId" (ngModelChange)="onFormProjectChange($event)" [class.invalid]="projectError">
+            <option [ngValue]="null" disabled>{{ projects.length ? 'Select a project' : 'No projects yet' }}</option>
+            <option *ngFor="let p of projects" [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option>
+          </select>
+          <span class="err" *ngIf="projectError">{{ projectError }}</span>
+        </label>
+        <label class="field">Requirement
+          <select name="requirement" [(ngModel)]="form.requirementId" [disabled]="!form.projectId">
+            <option [ngValue]="null">{{ !form.projectId ? 'Pick a project first' : (formRequirements.length ? 'None' : 'No requirements in this project') }}</option>
+            <option *ngFor="let r of formRequirements" [ngValue]="r.id">{{ r.code }} · {{ r.title }}</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row3">
+        <label class="field">Type
+          <select name="type" [(ngModel)]="form.type"><option *ngFor="let t of types" [ngValue]="t">{{ t }}</option></select>
+        </label>
+        <label class="field">Status
+          <select name="status" [(ngModel)]="form.status"><option *ngFor="let s of statuses" [ngValue]="s">{{ s }}</option></select>
+        </label>
+        <label class="field">Priority
+          <select name="priority" [(ngModel)]="form.priority"><option *ngFor="let p of priorities" [ngValue]="p.value">{{ p.label }}</option></select>
+        </label>
+      </div>
+
+      <label class="field">Assignee
+        <select name="assignee" [(ngModel)]="form.assigneeId" [disabled]="!!editing && !auth.canReassign(editing.assigneeId)"
+                [title]="!!editing && !auth.canReassign(editing.assigneeId) ? 'Not in your team: ask a project manager or administrator to reassign it' : ''">
+          <option [ngValue]="null">Unassigned</option>
+          <option *ngFor="let u of assignableUsers" [ngValue]="u.id">{{ u.name }}</option>
+        </select>
+      </label>
+
+      <div class="row2">
+        <label class="field">Estimate (h)<input name="est" type="number" min="0" step="0.5" [(ngModel)]="form.estimateHours" placeholder="0" /></label>
+        <label class="field" *ngIf="auth.seesAllHours()">Logged (h)<input name="logged" type="number" min="0" step="0.5" [(ngModel)]="form.loggedHours" placeholder="0" /></label>
+      </div>
+      <span class="err" *ngIf="hoursError">{{ hoursError }}</span>
+      <div class="row2">
+        <label class="field">Start date<input name="start" type="date" [(ngModel)]="form.startDate" [max]="form.dueDate || null" /></label>
+        <label class="field">Due date<input name="due" type="date" [(ngModel)]="form.dueDate" [min]="form.startDate || null" [class.invalid]="datesError" /></label>
+      </div>
+      <span class="err" *ngIf="datesError">{{ datesError }}</span>
+
+      <div class="field">
+        <label for="wi-desc">Description</label>
+        <app-markdown-editor name="desc" inputId="wi-desc" [(ngModel)]="form.description" [minHeight]="140"
+                             placeholder="Details, links, notes… Markdown is supported."></app-markdown-editor>
+      </div>
+
+      <div class="meta" *ngIf="editing">
+        Created {{ editing.createdAt | date:'medium' }} · Updated {{ editing.updatedAt | date:'medium' }}
+        <ng-container *ngIf="editing.completedAt"> · Done {{ editing.completedAt | date:'mediumDate' }}</ng-container>
+      </div>
+
+      <div class="panel-actions">
+        <button *ngIf="editing && auth.can('Work Items', 'delete')" type="button" class="btn danger" (click)="remove(editing)" [disabled]="saving || deletingId === editing.id">
+          <i class="pi pi-trash"></i> Delete
+        </button>
+        <span class="spacer"></span>
+        <button type="button" class="btn ghost" (click)="closeForm()" [disabled]="saving">Cancel</button>
+        <button type="submit" class="btn primary" [disabled]="saving">
+          <i class="pi" [ngClass]="saving ? 'pi-spin pi-spinner' : 'pi-check'"></i> {{ editing ? 'Save changes' : 'Create work item' }}
+        </button>
+      </div>
+    </form>
+  </aside>
+</div>

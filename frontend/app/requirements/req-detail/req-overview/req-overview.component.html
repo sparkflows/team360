@@ -1,0 +1,83 @@
+<div class="grid" *ngIf="req() as r">
+  <div class="main">
+    <section class="panel">
+      <h3>Description</h3>
+      <app-markdown-view *ngIf="r.description" [text]="r.description"></app-markdown-view>
+      <p class="muted" *ngIf="!r.description">No description yet. <a [routerLink]="['/requirements', r.code, 'edit']">Add one</a></p>
+    </section>
+
+    <section class="panel">
+      <div class="crit-head">
+        <h3>Acceptance criteria</h3>
+        <span class="progress-label" *ngIf="criteria().length" [class.done]="allVerified()">
+          <i class="pi" [ngClass]="allVerified() ? 'pi-check-circle' : 'pi-circle'"></i>
+          {{ verified() }} / {{ criteria().length }} verified
+        </span>
+      </div>
+      <div class="bar" *ngIf="criteria().length"><div [style.width.%]="verified() / criteria().length * 100" [class.done]="allVerified()"></div></div>
+
+      <div class="hint" *ngIf="criteria().length && !canVerify()">
+        <i class="pi pi-info-circle"></i>
+        Criteria can be verified once this requirement is approved.
+        <ng-container *ngIf="verified()"> Existing verifications are kept unless a criterion is reworded.</ng-container>
+      </div>
+      <div class="error" *ngIf="error()">
+        <i class="pi pi-exclamation-circle"></i> {{ error() }}
+        <button *ngIf="conflict()" class="link" (click)="reload()">Reload</button>
+      </div>
+
+      <ol class="criteria" *ngIf="criteria().length">
+        <li *ngFor="let c of criteria()" [class.verified]="c.verified">
+          <label class="check" [class.disabled]="!canVerify()" [title]="canVerify() ? (c.verified ? 'Mark as not verified' : 'Mark as verified') : 'Approve the requirement first'">
+            <input type="checkbox" [checked]="c.verified" [disabled]="!canVerify() || busyIndex() !== null" (change)="toggle(c)" [attr.aria-label]="'Criterion ' + (c.index + 1) + ' verified'" />
+            <span class="box"><i class="pi" [ngClass]="busyIndex() === c.index ? 'pi-spin pi-spinner' : 'pi-check'"></i></span>
+          </label>
+          <div class="body">
+            <div class="text"><span class="num">{{ c.index + 1 }}.</span> {{ c.text }}</div>
+            <div class="meta" *ngIf="c.verified && noteIndex() !== c.index">
+              <span class="ok"><i class="pi pi-check-circle"></i> Verified {{ c.verifiedAt | date:'mediumDate' }}</span>
+              <span class="note" *ngIf="c.note">“{{ c.note }}”</span>
+              <button *ngIf="canVerify()" class="link" (click)="editNote(c)" [disabled]="busyIndex() !== null">{{ c.note ? 'Edit note' : 'Add note' }}</button>
+            </div>
+            <div class="note-edit" *ngIf="noteIndex() === c.index">
+              <input type="text" [(ngModel)]="noteDraft" maxlength="500" placeholder="How was this verified? e.g. load test run 42"
+                     (keydown.enter)="saveNote(c)" (keydown.escape)="cancelNote()" />
+              <button class="btn" (click)="cancelNote()" [disabled]="busyIndex() !== null">Cancel</button>
+              @if (canVerify()) { <button class="btn primary" (click)="saveNote(c)" [disabled]="busyIndex() !== null">Save</button> }
+            </div>
+          </div>
+        </li>
+      </ol>
+      <p class="muted" *ngIf="!criteria().length">
+        No acceptance criteria yet. They define when this requirement is done.
+        <a [routerLink]="['/requirements', r.code, 'edit']">Add criteria</a>
+      </p>
+    </section>
+
+    <section class="panel">
+      <h3>Attachments</h3>
+      <app-req-attachments mode="live" [requirementId]="r.id ?? null" [readonly]="!auth.can('Requirements', 'edit')"></app-req-attachments>
+    </section>
+
+    <section class="panel" *ngIf="r.id">
+      <h3>Comments</h3>
+      <app-req-comments [requirementId]="r.id"></app-req-comments>
+    </section>
+  </div>
+
+  <aside class="panel side">
+    <h3>Details</h3>
+    <dl>
+      <dt>Project</dt>
+      <dd><a [routerLink]="['/projects', r.projectCode]">{{ r.projectName }}</a> <span class="muted">{{ r.projectCode }}</span></dd>
+      <dt>Company</dt><dd>{{ r.companyName || '—' }}</dd>
+      <dt>Priority</dt><dd>{{ priorityLabel(r.priority) }}<div class="muted small">{{ priorityHint(r.priority) }}</div></dd>
+      <dt>Stage</dt><dd>{{ r.status }}</dd>
+      <dt>Criteria</dt><dd>{{ criteria().length ? verified() + ' of ' + criteria().length + ' verified' : '—' }}</dd>
+      <dt>Requested by</dt><dd>{{ r.source || '—' }}</dd>
+      <dt>Target date</dt><dd>{{ r.targetDate ? (r.targetDate | date:'mediumDate') : '—' }}</dd>
+      <dt>Created</dt><dd>{{ r.createdAt | date:'medium' }}</dd>
+      <dt>Last updated</dt><dd>{{ r.updatedAt | date:'medium' }}</dd>
+    </dl>
+  </aside>
+</div>

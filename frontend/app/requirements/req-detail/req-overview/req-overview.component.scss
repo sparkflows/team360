@@ -1,0 +1,47 @@
+.grid { display: grid; grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr); gap: 20px; align-items: start; }
+@media (max-width: 860px) { .grid { grid-template-columns: 1fr; } }
+.main { display: flex; flex-direction: column; gap: 20px; min-width: 0; }
+.panel { background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; padding: 20px; }
+h3 { margin: 0 0 12px; font-size: 14px; color: #0f172a; display: flex; align-items: center; gap: 8px; }
+.count { background: #e0e7ff; color: #4338ca; font-size: 11px; padding: 1px 8px; border-radius: 10px; }
+.desc { margin: 0; font-size: 14px; line-height: 1.6; color: #334155; white-space: pre-wrap; }
+.muted { color: #94a3b8; font-size: 13px; margin: 0; a { color: #4f46e5; font-weight: 600; text-decoration: none; margin-left: 4px; } }
+.small { font-size: 11px; }
+.crit-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; h3 { margin: 0; } }
+.progress-label { font-size: 12px; font-weight: 700; color: #475569; display: inline-flex; align-items: center; gap: 6px;
+  i { font-size: 12px; color: #94a3b8; } &.done { color: #166534; i { color: #16a34a; } } }
+.bar { height: 6px; background: #f1f5f9; border-radius: 3px; overflow: hidden; margin-bottom: 14px;
+  div { height: 100%; background: #6366f1; border-radius: 3px; transition: width 0.25s; &.done { background: #16a34a; } } }
+.hint { font-size: 12px; color: #64748b; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px;
+  i { color: #94a3b8; margin-right: 4px; } }
+.error { font-size: 12px; color: #b91c1c; background: #fef2f2; border: 1px solid #fecaca; border-radius: 6px; padding: 8px 10px; margin-bottom: 12px;
+  display: flex; align-items: center; gap: 6px; .link { margin-left: auto; } }
+
+.criteria { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column;
+  li { display: flex; gap: 12px; padding: 10px 0; border-top: 1px solid #f1f5f9; &:first-child { border-top: none; } }
+  li.verified .text { color: #475569; } }
+.check { position: relative; flex-shrink: 0; cursor: pointer; margin-top: 1px;
+  input { position: absolute; opacity: 0; width: 100%; height: 100%; margin: 0; cursor: pointer; }
+  .box { width: 20px; height: 20px; border: 2px solid #cbd5e1; border-radius: 5px; display: flex; align-items: center; justify-content: center; background: #fff;
+    i { font-size: 11px; color: #fff; opacity: 0; } }
+  input:checked + .box { background: #16a34a; border-color: #16a34a; i { opacity: 1; } }
+  input:focus-visible + .box { box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.3); }
+  input:not(:disabled):hover + .box { border-color: #6366f1; }
+  .pi-spinner { opacity: 1 !important; color: #6366f1 !important; }
+  input:checked + .box .pi-spinner { color: #fff !important; }
+  &.disabled { cursor: not-allowed; input { cursor: not-allowed; } .box { background: #f8fafc; } input:checked + .box { background: #86efac; border-color: #86efac; } } }
+.body { min-width: 0; flex: 1; }
+.text { font-size: 14px; color: #0f172a; line-height: 1.5; overflow-wrap: anywhere; .num { color: #94a3b8; font-weight: 600; margin-right: 2px; } }
+.meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 4px; font-size: 12px;
+  .ok { color: #166534; font-weight: 600; i { font-size: 11px; margin-right: 2px; } }
+  .note { color: #475569; font-style: italic; } }
+.link { border: none; background: none; padding: 0; color: #4f46e5; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+  &:disabled { color: #94a3b8; cursor: default; } }
+.note-edit { display: flex; gap: 6px; margin-top: 6px;
+  input { flex: 1; min-width: 0; padding: 6px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 13px; font-family: inherit;
+    &:focus { outline: none; border-color: #6366f1; box-shadow: 0 0 0 3px rgba(99,102,241,0.15); } }
+  .btn { padding: 6px 12px; border: 1px solid #e2e8f0; background: #fff; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer; font-family: inherit;
+    &.primary { background: #4338ca; border-color: #4338ca; color: #fff; } &:disabled { opacity: 0.6; cursor: default; } } }
+dl { margin: 0; display: grid; grid-template-columns: 110px 1fr; gap: 10px 12px; font-size: 13px; }
+dt { color: #64748b; font-weight: 600; }
+dd { margin: 0; color: #0f172a; min-width: 0; overflow-wrap: anywhere; a { color: #4f46e5; font-weight: 600; text-decoration: none; } }

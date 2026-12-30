@@ -1,0 +1,335 @@
+<div class="w-full pb-24 pt-2 px-6 font-sans text-slate-800 tracking-tight">
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm">
+      <i class="pi pi-spin pi-spinner text-2xl"></i> Loading your work…
+    </div>
+  } @else if (loadError()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+      <button (click)="loading.set(true); load()" class="mt-4 px-3 py-1.5 text-xs font-bold rounded-md bg-indigo-600 text-white hover:bg-indigo-700">Try again</button>
+    </div>
+  } @else if (data(); as d) {
+  <div class="flex gap-6 items-start">
+
+  <!-- LEFT MAIN COLUMN -->
+  <div class="w-[68%] flex flex-col gap-6 shrink-0 mt-2 min-w-0">
+
+    <!-- Welcome header -->
+    <div class="bg-gradient-to-r from-sky-50 to-indigo-50/30 border border-slate-200 rounded-xl shadow-sm p-6 flex justify-between items-center gap-4">
+      <div class="flex items-center gap-4 min-w-0">
+        <div class="w-12 h-12 shrink-0 bg-white rounded-xl shadow-sm border border-slate-100 flex items-center justify-center text-indigo-600">
+          <i class="pi pi-desktop text-xl"></i>
+        </div>
+        <div class="min-w-0">
+          <h1 class="text-xl font-extrabold text-slate-800">{{ greeting() }}, {{ firstName() }}!</h1>
+          <div class="flex flex-wrap items-center gap-2 mt-1 text-[12px] font-medium text-slate-500">
+            <span>{{ longDate(d.today) }}</span>
+            <span class="w-1 h-1 rounded-full bg-slate-300"></span>
+            <span>{{ d.counts.open }} open {{ d.counts.open === 1 ? 'item' : 'items' }}@if (projectCount() > 0) { across {{ projectCount() }} {{ projectCount() === 1 ? 'project' : 'projects' }}}</span>
+            @if (d.me.team || d.me.department) {
+              <span class="w-1 h-1 rounded-full bg-slate-300"></span>
+              <span class="text-slate-400">{{ d.me.team || d.me.department }}</span>
+            }
+          </div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button (click)="load()" title="Refresh" class="w-8 h-8 rounded-md border border-slate-200 bg-white text-slate-500 hover:text-indigo-600 flex items-center justify-center">
+          <i class="pi pi-refresh text-xs"></i>
+        </button>
+        <a routerLink="/work-items" class="px-3 py-1.5 text-[12px] font-bold rounded-md bg-indigo-600 text-white hover:bg-indigo-700 flex items-center gap-1.5">
+          <i class="pi pi-list text-[11px]"></i> All work items
+        </a>
+      </div>
+    </div>
+
+    <!-- KPI row -->
+    <div class="grid grid-cols-4 gap-4">
+      <!-- Today -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm flex justify-between items-center">
+        <div>
+          <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2">Logged today</div>
+          <div class="flex items-baseline gap-1 mb-1.5">
+            <span class="text-3xl font-extrabold text-slate-800">{{ hours(d.todayHours) }}</span>
+            <span class="text-[12px] text-slate-400 font-bold">/ {{ hours(d.dailyTargetHours) }}</span>
+          </div>
+          <div class="text-[10px] text-indigo-700 font-bold flex items-center gap-1">
+            @if (!d.todayOff) { <i class="pi pi-hourglass"></i> }
+            @if (d.todayOff) { <span class="text-amber-700"><i class="pi pi-sun"></i> Day off: {{ d.todayOff }}</span> }
+            @else if (d.todayHours < d.dailyTargetHours) { {{ hours(d.dailyTargetHours - d.todayHours) }} to go } @else { Day target met }
+          </div>
+        </div>
+        <div class="w-14 h-14 rounded-full flex items-center justify-center shrink-0"
+             [style.background]="'conic-gradient(#4f46e5 ' + todayPct() * 3.6 + 'deg, #f1f5f9 0deg)'">
+          <div class="w-10 h-10 rounded-full bg-white flex items-center justify-center text-[11px] font-extrabold text-slate-800">{{ todayPct() }}%</div>
+        </div>
+      </div>
+
+      <!-- Open work -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2">Assigned to me</div>
+        <div class="flex items-baseline gap-2 mb-2">
+          <span class="text-3xl font-extrabold text-slate-800">{{ d.counts.open }}</span>
+          <span class="text-[12px] text-slate-600 font-bold">open</span>
+        </div>
+        <div class="flex gap-1 text-[10px] font-bold text-slate-500 leading-tight">
+          <div class="bg-indigo-50 text-indigo-700 px-1.5 py-1 rounded flex-1 text-center">{{ d.counts.inProgress }}<br>Doing</div>
+          <div class="bg-violet-50 text-violet-700 px-1.5 py-1 rounded flex-1 text-center">{{ d.counts.inReview }}<br>Review</div>
+          <div class="bg-slate-100 px-1.5 py-1 rounded flex-1 text-center">{{ d.counts.toDo }}<br>To do</div>
+          <div class="bg-red-50 text-red-600 px-1.5 py-1 rounded flex-1 text-center">{{ d.counts.blocked }}<br>Blocked</div>
+        </div>
+      </div>
+
+      <!-- Week -->
+      <div class="bg-white border border-slate-200 rounded-xl p-4 shadow-sm">
+        <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest mb-2">This week</div>
+        <div class="flex items-baseline gap-1 mb-2">
+          <span class="text-3xl font-extrabold text-slate-800">{{ hours(d.week.loggedHours) }}</span>
+          <span class="text-[12px] text-slate-400 font-bold">/ {{ hours(d.week.targetHours) }}</span>
+        </div>
+        @if (weekPace(); as p) {
+          <div class="text-[10px] font-bold flex items-center gap-1" [class.text-emerald-600]="p.ahead" [class.text-amber-600]="!p.ahead">
+            <i class="pi" [class.pi-check-circle]="p.ahead" [class.pi-clock]="!p.ahead"></i>
+            @if (p.ahead) { On pace } @else { {{ hours(p.diff) }} behind pace }
+            <span class="text-slate-400 font-medium">· {{ d.counts.completedThisWeek }} done</span>
+          </div>
+        }
+      </div>
+
+      <!-- Attention -->
+      <div class="border rounded-xl p-4 shadow-sm"
+           [class]="attention() > 0 ? 'bg-red-50/50 border-red-200' : 'bg-white border-slate-200'">
+        <div class="text-[9px] font-bold uppercase tracking-widest mb-2" [class]="attention() > 0 ? 'text-red-500' : 'text-slate-400'">Attention needed</div>
+        @if (attention() === 0) {
+          <div class="text-lg font-extrabold text-emerald-600 mb-1 flex items-center gap-1.5"><i class="pi pi-check-circle"></i> All clear</div>
+          <div class="text-[10px] text-slate-500 font-medium">Nothing blocked or overdue</div>
+        } @else {
+          <div class="flex flex-col gap-0.5 text-[12px] font-bold text-red-700">
+            @if (d.counts.blocked) { <span>{{ d.counts.blocked }} blocked</span> }
+            @if (d.counts.waiting) { <span class="text-orange-700">{{ d.counts.waiting }} waiting on others</span> }
+            @if (d.counts.overdue) { <span>{{ d.counts.overdue }} overdue</span> }
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Priority queue -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+      <div class="px-5 py-4 border-b border-slate-100 flex justify-between items-center">
+        <h2 class="text-[14px] font-extrabold text-slate-800 flex items-center gap-2">
+          <i class="pi pi-bolt text-indigo-600"></i> My work queue
+        </h2>
+        <div class="flex items-center gap-2 text-[10px] font-bold">
+          @if (d.counts.dueToday) { <span class="px-2 py-1 rounded bg-orange-50 text-orange-700">{{ d.counts.dueToday }} due today</span> }
+          @if (d.counts.remainingEstimateHours) { <span class="px-2 py-1 rounded bg-slate-100 text-slate-600">{{ hours(d.counts.remainingEstimateHours) }} estimated left</span> }
+          @if (d.counts.unestimated) { <span class="px-2 py-1 rounded bg-slate-100 text-slate-500">{{ d.counts.unestimated }} unestimated</span> }
+        </div>
+      </div>
+
+      @if (d.queue.length === 0) {
+        <div class="py-14 flex flex-col items-center gap-2 text-slate-400">
+          <i class="pi pi-inbox text-3xl"></i>
+          <p class="text-sm font-medium text-slate-500">
+            @if (d.counts.open > 0) { Everything assigned to you is blocked. } @else { Nothing is assigned to you right now. }
+          </p>
+          <a routerLink="/work-items" class="text-xs font-bold text-indigo-600 hover:underline">Browse work items</a>
+        </div>
+      }
+
+      <div class="divide-y divide-slate-100">
+        @for (item of d.queue; track item.id) {
+          <div class="p-5 relative" [class.bg-indigo-50/30]="item.status === 'In Progress'">
+            @if (item.status === 'In Progress') { <div class="absolute left-0 top-0 bottom-0 w-1 bg-indigo-600"></div> }
+
+            <div class="flex justify-between items-start gap-3 mb-2">
+              <div class="flex items-center gap-2 flex-wrap text-[10px] font-bold">
+                <span class="px-1.5 py-0.5 rounded border uppercase tracking-wider" [class]="statusClass(item.status)">{{ item.status }}</span>
+                <a [routerLink]="['/work-items/item', item.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ item.code }}</a>
+                @if (item.projectCode) {
+                  <a [routerLink]="['/projects', item.projectId]" class="text-slate-400 hover:text-indigo-600 truncate max-w-[220px]">{{ item.projectName || item.projectCode }}</a>
+                }
+                <span class="text-slate-400 font-medium">{{ item.type }}</span>
+              </div>
+              <div class="flex items-center gap-2 text-[10px] font-bold shrink-0">
+                <span class="px-1.5 py-0.5 rounded border" [class]="priorityClass(item.priority)">{{ priorityLabel(item.priority) }}</span>
+                @if (dueLabel(item); as due) { <span class="flex items-center gap-1" [class]="dueClass(item)"><i class="pi pi-calendar text-[10px]"></i>{{ due }}</span> }
+              </div>
+            </div>
+
+            <a [routerLink]="['/work-items/item', item.code]" class="block text-[15px] font-bold text-slate-800 hover:text-indigo-700">{{ item.title }}</a>
+            @if (item.description) {
+              <p class="mt-1 text-[12px] text-slate-500 line-clamp-2">{{ item.description | mdText }}</p>
+            }
+
+            @if (item.waitingOn.length) {
+              <div class="mt-2 text-[11px] font-medium text-orange-700 bg-orange-50 border border-orange-100 rounded px-2 py-1 inline-flex flex-wrap gap-1 items-center">
+                <i class="pi pi-lock text-[10px]"></i> Waiting on
+                @for (w of item.waitingOn; track w.id; let last = $last) {
+                  <a [routerLink]="['/work-items/item', w.code]" class="font-bold hover:underline">{{ w.code }}</a>
+                  <span class="text-orange-500">({{ w.status }}{{ w.assigneeName ? ', ' + w.assigneeName : '' }})</span>@if (!last) {<span>,</span>}
+                }
+              </div>
+            }
+
+            <!-- Effort -->
+            <div class="mt-3 flex items-center gap-3 text-[11px] text-slate-500">
+              @if (item.estimateHours != null) {
+                <span>Est <strong class="text-slate-700">{{ hours(item.estimateHours) }}</strong></span>
+                <span>·</span>
+                <span>Logged <strong class="text-slate-700">{{ hours(item.loggedHours) }}</strong></span>
+                <span>·</span>
+                <span>Left <strong class="text-slate-700">{{ hours(remaining(item)) }}</strong></span>
+                <div class="flex-1 h-1.5 bg-slate-100 rounded-full overflow-hidden max-w-[200px]">
+                  <div class="h-full rounded-full" [class]="(item.loggedHours ?? 0) > item.estimateHours ? 'bg-red-500' : 'bg-indigo-500'" [style.width.%]="progress(item)"></div>
+                </div>
+                @if ((item.loggedHours ?? 0) > item.estimateHours) { <span class="text-red-600 font-bold">Over estimate</span> }
+              } @else {
+                <span>Logged <strong class="text-slate-700">{{ hours(item.loggedHours) }}</strong></span>
+                <span>·</span>
+                <span class="italic">No estimate</span>
+              }
+            </div>
+
+            <!-- Actions -->
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2">
+              <div class="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
+                @switch (item.status) {
+                  @case ('To Do') {
+                    <button [disabled]="busy() === item.id" (click)="setStatus(item, 'In Progress')" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white hover:bg-indigo-700 disabled:opacity-50 flex items-center gap-1"><i class="pi pi-play text-[9px]"></i> Start work</button>
+                  }
+                  @case ('In Progress') {
+                    <button [disabled]="busy() === item.id" (click)="setStatus(item, 'In Review')" class="px-2.5 py-1 rounded-md border border-violet-200 bg-white text-violet-700 hover:bg-violet-50 disabled:opacity-50">Send to review</button>
+                    <button [disabled]="busy() === item.id" (click)="setStatus(item, 'Done')" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1"><i class="pi pi-check text-[9px]"></i> Done</button>
+                  }
+                  @case ('In Review') {
+                    <button [disabled]="busy() === item.id" (click)="setStatus(item, 'In Progress')" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50">Back to in progress</button>
+                    <button [disabled]="busy() === item.id" (click)="setStatus(item, 'Done')" class="px-2.5 py-1 rounded-md bg-emerald-600 text-white hover:bg-emerald-700 disabled:opacity-50 flex items-center gap-1"><i class="pi pi-check text-[9px]"></i> Done</button>
+                  }
+                }
+                <button [disabled]="busy() === item.id" (click)="setStatus(item, 'Blocked')" class="px-2.5 py-1 rounded-md border border-red-200 bg-white text-red-600 hover:bg-red-50 disabled:opacity-50 flex items-center gap-1"><i class="pi pi-flag text-[9px]"></i> Flag blocked</button>
+                <a [routerLink]="['/work-items/item', item.code]" class="px-2.5 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 flex items-center gap-1"><i class="pi pi-comment text-[9px]"></i> Open</a>
+                @if (busy() === item.id) { <i class="pi pi-spin pi-spinner text-slate-400 text-xs"></i> }
+              </div>
+              <div class="flex items-center gap-1.5 text-[11px] font-bold">
+                <span class="text-slate-400 font-medium">Log today:</span>
+                <button [disabled]="busy() === item.id" (click)="log(item, 0.5)" class="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50">+30m</button>
+                <button [disabled]="busy() === item.id" (click)="log(item, 1)" class="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50">+1h</button>
+                <button [disabled]="busy() === item.id" (click)="log(item, 2)" class="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50 disabled:opacity-50">+2h</button>
+                <button (click)="openCustom(item)" class="px-2 py-1 rounded-md border border-slate-200 bg-white text-slate-600 hover:bg-slate-50">Custom</button>
+              </div>
+            </div>
+            @if (customFor() === item.id) {
+              <form (ngSubmit)="log(item, customHours())" class="mt-2 flex items-center justify-end gap-2 text-[11px]">
+                <app-activity-select class="w-44" [projectId]="item.projectId" [value]="customActivity()" (valueChange)="customActivity.set($event)" [compact]="true" />
+                <app-duration-input [value]="customHours()" (valueChange)="customHours.set($event)" label="Time" [autofocus]="true"></app-duration-input>
+                <button type="submit" [disabled]="busy() === item.id" class="px-2.5 py-1 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Log</button>
+                <button type="button" (click)="customFor.set(null)" class="px-2 py-1 text-slate-500 font-bold">Cancel</button>
+              </form>
+            }
+            @if (actionError()?.id === item.id) {
+              <p class="mt-2 text-[11px] font-medium text-red-600 text-right">{{ actionError()!.message }}</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT SIDEBAR -->
+  <div class="flex-1 flex flex-col gap-6 mt-2 min-w-0">
+
+    <!-- Blocked -->
+    <div class="bg-white border rounded-xl shadow-sm overflow-hidden" [class]="d.blocked.length ? 'border-red-200' : 'border-slate-200'">
+      <div class="px-4 py-3 flex justify-between items-center" [class]="d.blocked.length ? 'bg-red-50/60 border-b border-red-100' : 'border-b border-slate-100'">
+        <h3 class="text-[13px] font-extrabold flex items-center gap-2" [class]="d.blocked.length ? 'text-red-700' : 'text-slate-800'">
+          <i class="pi pi-ban"></i> Blocked &amp; waiting
+        </h3>
+        <span class="text-[10px] font-bold" [class]="d.blocked.length ? 'text-red-600' : 'text-slate-400'">{{ d.blocked.length }}</span>
+      </div>
+      @if (d.blocked.length === 0) {
+        <p class="px-4 py-5 text-[12px] text-slate-400 text-center">Nothing is holding you up.</p>
+      }
+      <div class="divide-y divide-slate-100">
+        @for (item of d.blocked; track item.id) {
+          <div class="p-4">
+            <div class="flex items-center gap-2 text-[10px] font-bold mb-1">
+              <a [routerLink]="['/work-items/item', item.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ item.code }}</a>
+              <span class="px-1.5 py-0.5 rounded border" [class]="statusClass(item.status)">{{ item.status }}</span>
+              <span class="px-1.5 py-0.5 rounded border" [class]="priorityClass(item.priority)">{{ item.priority }}</span>
+            </div>
+            <a [routerLink]="['/work-items/item', item.code]" class="block text-[13px] font-bold text-slate-800 hover:text-indigo-700">{{ item.title }}</a>
+            @if (item.waitingOn.length) {
+              <div class="mt-1.5 flex flex-col gap-0.5 text-[11px] text-slate-500">
+                @for (w of item.waitingOn; track w.id) {
+                  <div>
+                    <i class="pi pi-arrow-right text-[9px] text-orange-500"></i>
+                    Waiting on <a [routerLink]="['/work-items/item', w.code]" class="font-bold text-slate-700 hover:text-indigo-600">{{ w.code }}</a>
+                    <span class="text-slate-400"> · {{ w.status }} · {{ w.assigneeName || 'unassigned' }}</span>
+                  </div>
+                }
+              </div>
+            } @else {
+              <p class="mt-1.5 text-[11px] text-slate-400">Flagged blocked. Add the reason as a comment on the item.</p>
+            }
+            @if (item.status === 'Blocked') {
+              <div class="mt-2 flex items-center gap-1.5">
+                <button [disabled]="busy() === item.id" (click)="setStatus(item, 'In Progress')" class="px-2 py-1 rounded-md border border-slate-200 bg-white text-[11px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-50">Unblock &amp; resume</button>
+                <button [disabled]="busy() === item.id" (click)="setStatus(item, 'To Do')" class="px-2 py-1 rounded-md text-[11px] font-bold text-slate-500 hover:text-slate-700 disabled:opacity-50">Back to To Do</button>
+              </div>
+            }
+            @if (actionError()?.id === item.id) {
+              <p class="mt-1 text-[11px] font-medium text-red-600">{{ actionError()!.message }}</p>
+            }
+          </div>
+        }
+      </div>
+    </div>
+
+    <!-- Standup -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+      <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+        <h3 class="text-[13px] font-extrabold text-slate-800 flex items-center gap-2"><i class="pi pi-megaphone text-indigo-600"></i> My standup note</h3>
+        <span class="text-[10px] font-bold text-slate-400">From logged time &amp; status</span>
+      </div>
+      <pre class="px-4 py-3 text-[12px] leading-relaxed text-slate-700 whitespace-pre-wrap font-sans">{{ standupText() }}</pre>
+      <div class="px-4 pb-4">
+        <button (click)="copyStandup()" class="w-full px-3 py-1.5 rounded-md border border-slate-200 bg-slate-50 text-[12px] font-bold text-slate-600 hover:bg-slate-100 flex items-center justify-center gap-1.5">
+          <i class="pi" [class.pi-copy]="!copied()" [class.pi-check]="copied()"></i> {{ copied() ? 'Copied' : 'Copy to clipboard' }}
+        </button>
+      </div>
+    </div>
+
+    <!-- Week timesheet -->
+    <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+      <div class="px-4 py-3 border-b border-slate-100 flex justify-between items-center">
+        <h3 class="text-[13px] font-extrabold text-slate-800 flex items-center gap-2"><i class="pi pi-clock text-indigo-600"></i> My week</h3>
+        <span class="text-[10px] font-bold text-slate-400">{{ hours(d.dailyTargetHours) }}/day target</span>
+      </div>
+      <div class="px-4 pt-4 pb-3 flex justify-between gap-2">
+        @for (day of visibleDays(); track day.date) {
+          <div class="flex-1 flex flex-col items-center gap-1">
+            <div class="w-full h-20 bg-slate-50 rounded relative overflow-hidden" [class.ring-2]="day.today" [class.ring-indigo-300]="day.today">
+              <div class="absolute left-0 right-0 border-t border-dashed border-slate-300" [style.bottom.%]="d.dailyTargetHours / barScale() * 100"></div>
+              <div class="absolute bottom-0 left-0 right-0 rounded-t"
+                   [class]="day.hours >= d.dailyTargetHours ? 'bg-emerald-500' : 'bg-indigo-500'"
+                   [style.height.%]="day.hours / barScale() * 100"></div>
+            </div>
+            <div class="text-[9px] font-bold" [class]="day.today ? 'text-indigo-700' : day.dayOff ? 'text-amber-600' : 'text-slate-400'" [title]="day.dayOff ? 'Day off: ' + day.dayOff : ''">{{ dayLabel(day.date) }}@if (day.dayOff) { <i class="pi pi-sun text-[8px]"></i> }</div>
+            <div class="text-[10px] font-bold" [class]="day.future ? 'text-slate-300' : 'text-slate-700'">{{ hours(day.hours) }}</div>
+          </div>
+        }
+      </div>
+      <div class="px-4 pb-4 flex justify-between text-[10px] font-bold text-slate-500">
+        <span>Logged {{ hours(d.week.loggedHours) }}</span>
+        <span>
+          @if (d.week.loggedHours < d.week.targetHours) { {{ hours(d.week.targetHours - d.week.loggedHours) }} left of {{ hours(d.week.targetHours) }} } @else { Week target met }
+        </span>
+      </div>
+    </div>
+
+  </div>
+  </div>
+  }
+</div>

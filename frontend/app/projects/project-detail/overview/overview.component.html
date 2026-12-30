@@ -1,0 +1,166 @@
+<div class="overview-container" *ngIf="project() as p">
+
+  <div class="stats-row" [class.five]="!auth.seesBudgets()">
+    <div class="stat-card">
+      <div class="stat-label">SCHEDULE ELAPSED <i class="pi pi-clock"></i></div>
+      <ng-container *ngIf="timeline()?.elapsedPct != null; else noDates">
+        <div class="stat-value">{{ timeline()!.elapsedPct | number:'1.0-0' }}%</div>
+        <div class="progress-bar"><div class="fill" [ngClass]="timeline()!.phase === 'past-due' ? 'red' : 'blue'" [style.width.%]="timeline()!.elapsedPct"></div></div>
+        <div class="stat-footer">
+          <span>{{ timeline()!.elapsedDays! < 0 ? 0 : timeline()!.elapsedDays }}d of {{ timeline()!.totalDays }}d</span>
+          <span [class.red-text]="timeline()!.phase === 'past-due'">
+            {{ timeline()!.remainingDays! >= 0 ? timeline()!.remainingDays + 'd left' : (-timeline()!.remainingDays!) + 'd overdue' }}
+          </span>
+        </div>
+      </ng-container>
+      <ng-template #noDates><div class="stat-value muted">—</div><div class="stat-footer"><span>No dates set</span></div></ng-template>
+    </div>
+
+    @if (auth.seesBudgets()) {
+    <div class="stat-card">
+      <div class="stat-label">BUDGET USED <i class="pi pi-wallet"></i></div>
+      <ng-container *ngIf="budget()?.pct != null; else noBudget">
+        <div class="stat-value" [class.text-red]="budget()!.level === 'over' || budget()!.level === 'alert'">{{ budget()!.pct | number:'1.0-1' }}%</div>
+        <div class="progress-bar"><div class="fill" [ngClass]="budget()!.level === 'ok' ? 'blue' : budget()!.level === 'warning' ? 'amber' : 'red'" [style.width.%]="budget()!.pct! > 100 ? 100 : budget()!.pct"></div></div>
+        <div class="stat-footer"><span>{{ budget()!.spent | currency:'USD':'symbol':'1.0-0' }} spent</span><span>of {{ budget()!.budget | currency:'USD':'symbol':'1.0-0' }}</span></div>
+      </ng-container>
+      <ng-template #noBudget>
+        <div class="stat-value muted">—</div>
+        <div class="stat-footer"><span>{{ (p.spent ?? 0) | currency:'USD':'symbol':'1.0-0' }} spent · no budget set</span></div>
+      </ng-template>
+    </div>
+    }
+
+    <div class="stat-card">
+      <div class="stat-label">EST. EFFORT <i class="pi pi-stopwatch"></i></div>
+      <div class="stat-value">{{ p.estimatedHours != null ? (p.estimatedHours | number) + 'h' : '—' }}</div>
+      <div class="stat-footer"><span *ngIf="blendedRate()">≈ {{ blendedRate() | currency:'USD':'symbol':'1.0-0' }}/h blended</span></div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">CADENCE <i class="pi pi-sync"></i></div>
+      <div class="stat-value">{{ p.methodology || '—' }}</div>
+      <div class="stat-footer">
+        <span *ngIf="p.methodology !== 'Kanban' && p.sprintWeeks">{{ p.sprintWeeks }}-week sprints</span>
+        <span *ngIf="timeline()?.totalSprints">{{ timeline()?.currentSprint ? 'Sprint ' + timeline()?.currentSprint + ' / ' : '' }}{{ timeline()?.totalSprints }} total</span>
+      </div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">TEAMS <i class="pi pi-users"></i></div>
+      <div class="stat-value">{{ p.teams?.length || 0 }}</div>
+      <div class="stat-footer"><span *ngIf="teamData()">{{ peopleInTeams() }} {{ peopleInTeams() === 1 ? 'person' : 'people' }}</span></div>
+    </div>
+
+    <div class="stat-card">
+      <div class="stat-label">TIMELINE <i class="pi pi-calendar"></i></div>
+      <div class="stat-value small">{{ p.startDate ? (p.startDate | date:'MMM d, y') : '—' }}</div>
+      <div class="stat-sub">→ {{ p.endDate ? (p.endDate | date:'MMM d, y') : '—' }}</div>
+    </div>
+  </div>
+
+  <div class="dashboard-grid">
+    <div class="col-left">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="title"><i class="pi pi-info-circle"></i> Project Profile</div>
+          <span class="status-badge-sm" [ngClass]="p.status === 'Draft' ? 'draft' : 'active'">{{ p.status }}</span>
+        </div>
+        <dl class="profile">
+          <dt>Project code</dt><dd>{{ p.code }}</dd>
+          <dt>Operating company</dt><dd>{{ p.companyName || '—' }}</dd>
+          <dt>Executive sponsor</dt><dd>{{ p.sponsorName || '—' }}</dd>
+          <dt>Accounting model</dt><dd>{{ p.accountingModel || '—' }}</dd>
+          <dt>Timesheet activities</dt><dd>{{ activities() || 'None: time is logged without an activity' }}</dd>
+          <dt>Created</dt><dd>{{ p.createdAt ? (p.createdAt | date:'medium') : '—' }}</dd>
+          <dt>Technology stack</dt>
+          <dd>
+            <span *ngFor="let t of p.techTags" class="tag">{{ t }}</span>
+            <span *ngIf="!p.techTags?.length" class="muted">None tagged</span>
+          </dd>
+        </dl>
+      </div>
+
+      <div class="panel mt-4">
+        <div class="panel-header">
+          <div class="title"><i class="pi pi-flag"></i> Delivery Tracking</div>
+        </div>
+        <div class="delivery" *ngIf="delivery() as d">
+          <a class="dcell" routerLink="../requirements">
+            <div class="dnum">{{ d.reqTotal }}</div>
+            <div class="dlbl">Requirements</div>
+            <div class="dsub">{{ d.reqApproved }} approved<span *ngIf="d.reqOpenP0" class="red-text"> · {{ d.reqOpenP0 }} open P0</span></div>
+          </a>
+          <a class="dcell" routerLink="../work-items">
+            <div class="dnum">{{ d.wiDone }}<span class="of">/{{ d.wiTotal }}</span></div>
+            <div class="dlbl">Work items done</div>
+            <div class="dbar"><div [style.width.%]="d.wiTotal ? d.wiDone / d.wiTotal * 100 : 0"></div></div>
+            <div class="dsub" *ngIf="d.wiBlocked"><span class="red-text">{{ d.wiBlocked }} blocked</span></div>
+          </a>
+        </div>
+        <div class="muted pad" *ngIf="!delivery() && !deliveryError()"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+        <div class="muted pad" *ngIf="deliveryError()">Couldn't load requirements and work items.</div>
+      </div>
+    </div>
+
+    <div class="col-right">
+      <div class="panel">
+        <div class="panel-header">
+          <div class="title"><i class="pi pi-users"></i> Teams and booked hours</div>
+          <a routerLink="../capacity" class="link">Details</a>
+        </div>
+        @if (teamsError()) { <div class="muted pad">Couldn't load the teams.</div> }
+        @else if (!teamData()) { <div class="muted pad"><i class="pi pi-spin pi-spinner"></i> Loading teams…</div> }
+        @else if (!teams().length) {
+          <div class="muted pad">
+            No teams assigned. @if (auth.can('Projects', 'edit')) { <a [routerLink]="['/projects', p.code, 'edit']" class="link">Assign teams</a> }
+          </div>
+        }
+        @for (t of teams(); track t.id; let first = $first) {
+          <div [class.mt-3]="!first">
+            <div class="squad">
+              <div class="squad-info">
+                <strong>{{ t.name }}</strong>
+                @if (t.missing) { <span class="red-text">This team has been deleted</span> }
+                @else { <span>Lead: {{ t.leadName || '—' }} • {{ t.people }} {{ t.people === 1 ? 'person' : 'people' }}</span> }
+              </div>
+              @if (t.load; as l) {
+                @let x = pct(l.weekBooked, l.weekHours);
+                @if (x != null) {
+                  <div class="squad-metrics">
+                    <div class="pct" [ngClass]="level(x)">{{ x }}% this week</div>
+                    <div class="label muted">{{ pct(l.booked, l.hours) }}% over {{ teamData()!.weeks }} weeks</div>
+                  </div>
+                }
+              }
+            </div>
+            @if (t.load; as l) {
+              @let x = pct(l.weekBooked, l.weekHours);
+              @if (x != null) { <div class="progress-bar"><div class="fill" [ngClass]="level(x)" [style.width.%]="x > 100 ? 100 : x"></div></div> }
+            }
+          </div>
+        }
+      </div>
+
+      @if (auth.seesBudgets()) {
+      <div class="panel mt-4">
+        <div class="panel-header">
+          <div class="title"><i class="pi pi-chart-line"></i> Budget Envelope</div>
+          <a routerLink="../budget" class="link">Expenses</a>
+        </div>
+        <div class="budget-big">
+          {{ p.budget != null ? (p.budget | currency:'USD':'symbol':'1.0-0') : '—' }} <span class="total">ceiling</span>
+        </div>
+        <div class="budget-lines" *ngIf="budget() as b">
+          <div><span>Spent to date</span><strong [class.red-text]="b.level === 'over' || b.level === 'alert'">{{ b.spent | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+          <div *ngIf="b.remaining != null"><span>{{ b.remaining < 0 ? 'Over budget by' : 'Remaining' }}</span>
+            <strong [class.red-text]="b.remaining < 0">{{ (b.remaining < 0 ? -b.remaining : b.remaining) | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+          <div><span>Overrun alert threshold</span><strong>{{ p.overrunThresholdPercent ?? 0 }}%</strong></div>
+          <div *ngIf="b.alertAt != null"><span>Alert fires above</span><strong>{{ b.alertAt | currency:'USD':'symbol':'1.0-0' }}</strong></div>
+          <div *ngIf="b.level === 'alert'" class="alert-row"><i class="pi pi-exclamation-triangle"></i> Overrun alert triggered</div>
+        </div>
+      </div>
+      }
+    </div>
+  </div>
+</div>

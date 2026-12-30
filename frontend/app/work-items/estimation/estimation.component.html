@@ -1,0 +1,161 @@
+<div class="est">
+  <div class="head">
+    <h1>Estimation</h1>
+    <p class="sub">Planning poker on real work items: everyone votes in hours without seeing others, then reveal, discuss and accept.{{ auth.seesAllHours() ? ' Below, how accurate past estimates turned out.' : '' }}</p>
+  </div>
+
+  <div class="cards" *ngIf="!loading() && !loadError()">
+    <div class="card" [class.warn]="counts().needs">
+      <label>Needs an estimate</label>
+      <div class="v">{{ counts().needs }}</div>
+      <div class="sub2">open items without hours</div>
+    </div>
+    <div class="card">
+      <label>Open estimated work</label>
+      <div class="v">{{ openHours() | hm }}</div>
+      <div class="sub2">{{ auth.seesAllHours() ? 'estimate − logged on open items' : 'estimates of open items' }}</div>
+    </div>
+    <div class="card" *ngIf="auth.seesAllHours()">
+      <label>Estimate accuracy</label>
+      <div class="v">{{ acc().withinPct != null ? (acc().withinPct | number:'1.0-0') + '%' : '—' }}</div>
+      <div class="sub2" *ngIf="acc().sample; else noSample">
+        within ±25% · typical actual {{ acc().medianRatio! | number:'1.0-2' }}× estimate · {{ acc().sample }} finished
+      </div>
+      <ng-template #noSample><div class="sub2">No finished items with estimate and logged time yet</div></ng-template>
+    </div>
+    <div class="card" *ngIf="auth.seesAllHours()" [class.bad]="acc().worst">
+      <label>Biggest overrun</label>
+      <ng-container *ngIf="acc().worst as w; else noOver">
+        <div class="v">+{{ (w.ratio - 1) * 100 | number:'1.0-0' }}%</div>
+        <div class="sub2"><a [routerLink]="['/work-items/item', w.item.code]">{{ w.item.code }}</a> · {{ w.item.loggedHours | hm }} vs {{ w.item.estimateHours | hm }}</div>
+      </ng-container>
+      <ng-template #noOver><div class="v">—</div><div class="sub2">No overruns among finished items</div></ng-template>
+    </div>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+
+  <div class="layout" *ngIf="!loading() && !loadError()">
+    <!-- queue -->
+    <aside class="queue">
+      <select [ngModel]="project()" (ngModelChange)="project.set($event)" [class.set]="project()" aria-label="Project">
+        <option value="">Project: All</option>
+        <option *ngFor="let p of projects()" [value]="p.id">{{ p.name }} ({{ p.code }})</option>
+      </select>
+      <div class="qtabs" role="tablist">
+        <button [class.on]="queue() === 'needs'" (click)="queue.set('needs')">Needs estimate <span>{{ counts().needs }}</span></button>
+        <button [class.on]="queue() === 'voting'" (click)="queue.set('voting')">Has votes <span>{{ counts().voting }}</span></button>
+        <button [class.on]="queue() === 'all'" (click)="queue.set('all')">All open <span>{{ counts().all }}</span></button>
+      </div>
+      <ul>
+        <li *ngFor="let w of queueItems(); trackBy: trackById" [class.on]="w.id === selectedId()" (click)="select(w)">
+          <div class="qtop">
+            <span class="code">{{ w.code }}</span>
+            <span class="prio" [ngClass]="'p-' + w.priority">{{ w.priority }}</span>
+            <span class="votes" *ngIf="voteCount(w)" [class.rev]="isRevealed(w)" [title]="isRevealed(w) ? 'Votes revealed' : 'Votes hidden'">
+              <i class="pi" [ngClass]="isRevealed(w) ? 'pi-eye' : 'pi-eye-slash'"></i> {{ voteCount(w) }}</span>
+            <span class="est-h" *ngIf="w.estimateHours">{{ w.estimateHours | hm }}</span>
+          </div>
+          <div class="qt">{{ w.title }}</div>
+        </li>
+        <li class="empty" *ngIf="!queueItems().length">
+          {{ queue() === 'needs' ? 'Every open item has an estimate.' : queue() === 'voting' ? 'No items have votes yet.' : 'No open items.' }}
+        </li>
+      </ul>
+    </aside>
+
+    <!-- poker table -->
+    <section class="table" *ngIf="selected() as w; else pick">
+      <div class="t-head">
+        <div>
+          <a class="code" [routerLink]="['/work-items/item', w.code]">{{ w.code }}</a>
+          <span class="type">{{ w.type }}</span>
+          <h2>{{ w.title }}</h2>
+          <div class="meta">{{ w.projectName }}<ng-container *ngIf="w.requirementCode"> · {{ w.requirementCode }}</ng-container>
+            · current estimate <strong>{{ w.estimateHours | hm:'none' }}</strong></div>
+        </div>
+      </div>
+      <app-markdown-view class="desc-md" *ngIf="w.description" [text]="w.description"></app-markdown-view>
+
+      <div class="err" *ngIf="error()"><i class="pi pi-exclamation-circle"></i> {{ error() }}</div>
+      <div class="muted pad" *ngIf="roundLoading()"><i class="pi pi-spin pi-spinner"></i> Loading votes…</div>
+
+      <ng-container *ngIf="!roundLoading() && round() as r">
+        <!-- your vote -->
+        <div class="block" *ngIf="!r.revealed">
+          <div class="block-h">Your estimate <span class="muted">(hours · hidden from others until revealed)</span></div>
+          <div class="deck">
+            <button *ngFor="let c of cards" class="pcard" [class.on]="r.myVote === c" (click)="vote(c)" [disabled]="!!busy()">{{ c }}<small>h</small></button>
+            <span class="custom">
+              <input type="number" min="0.5" max="1000" step="0.5" placeholder="Other" [ngModel]="customHours()" (ngModelChange)="customHours.set($event)"
+                     (keydown.enter)="vote(customHours())" aria-label="Custom hours" />
+              <button class="btn" (click)="vote(customHours())" [disabled]="!!busy() || !customHours()">Vote</button>
+            </span>
+          </div>
+          <div class="mine" *ngIf="r.myVote != null">You voted <strong>{{ r.myVote | hm }}</strong>
+            <button class="link" (click)="retract()" [disabled]="!!busy()">Withdraw</button></div>
+          <div class="muted small" *ngIf="!me()">Voting as an unrecognised user will fail; sign in again if that happens.</div>
+        </div>
+
+        <!-- votes -->
+        <div class="block">
+          <div class="block-h">Votes <span class="n">{{ r.voteCount }}</span>
+            <span class="state-tag" [class.rev]="r.revealed">{{ r.revealed ? 'Revealed' : 'Hidden' }}</span></div>
+          <div class="ballots" *ngIf="r.votes.length; else noVotes">
+            <div *ngFor="let v of r.votes" class="ballot" [class.me]="v.mine">
+              <span class="av">{{ initials(v.voterName) }}</span>
+              <span class="nm">{{ v.voterName || 'Unknown' }}<ng-container *ngIf="v.mine"> (you)</ng-container></span>
+              <span class="h" [class.hidden]="v.hours == null">{{ v.hours | hm:'?' }}</span>
+            </div>
+          </div>
+          <ng-template #noVotes><p class="muted">No votes yet. Pick a card above.</p></ng-template>
+
+          <div class="stats" *ngIf="r.stats as s">
+            <span>Low <strong>{{ s.min | hm }}</strong></span>
+            <span>Median <strong>{{ s.median | hm }}</strong></span>
+            <span>High <strong>{{ s.max | hm }}</strong></span>
+            <span [class.wide]="s.spreadPct > 50">Spread <strong>{{ s.spreadPct | number:'1.0-0' }}%</strong></span>
+          </div>
+          <p class="hint" *ngIf="r.stats && r.stats.spreadPct > 50">Votes are far apart. Talk through the highest and lowest estimates, then re-vote.</p>
+
+          <div class="actions">
+            @if (auth.can('Work Items', 'edit')) { <button *ngIf="!r.revealed" class="btn primary" (click)="reveal()" [disabled]="!!busy() || !r.voteCount">
+              <i class="pi" [ngClass]="busy() === 'reveal' ? 'pi-spin pi-spinner' : 'pi-eye'"></i> Reveal votes</button> }
+            <ng-container *ngIf="r.revealed">
+              <span class="accept">
+                <input type="number" min="0.5" max="1000" step="0.5" [ngModel]="acceptHours()" (ngModelChange)="acceptHours.set($event)" aria-label="Hours to accept" />
+                <span>h</span>
+                @if (auth.can('Work Items', 'edit')) { <button class="btn primary" (click)="accept()" [disabled]="!!busy()">
+                  <i class="pi" [ngClass]="busy() === 'accept' ? 'pi-spin pi-spinner' : 'pi-check'"></i> Accept estimate</button> }
+              </span>
+            </ng-container>
+            @if (auth.can('Work Items', 'edit')) { <button class="btn" (click)="revote()" [disabled]="!!busy() || !r.voteCount"><i class="pi pi-replay"></i> Re-vote</button> }
+          </div>
+          <div class="accepted" *ngIf="r.accepted as a"><i class="pi pi-check-circle"></i>
+            Accepted {{ a.hours | hm }}<ng-container *ngIf="a.byName"> by {{ a.byName }}</ng-container> · {{ a.at | date:'medium' }}</div>
+        </div>
+      </ng-container>
+    </section>
+    <ng-template #pick><section class="table empty-table">Pick a work item from the queue to estimate it.</section></ng-template>
+  </div>
+
+  <!-- accuracy history -->
+  <section class="panel" *ngIf="!loading() && auth.seesAllHours() && history().length">
+    <h3>Past estimates vs actual <span class="muted">(finished items, furthest off first)</span></h3>
+    <table>
+      <thead><tr><th>Item</th><th class="num">Estimate</th><th class="num">Actual</th><th class="num">Difference</th><th class="w-bar"></th></tr></thead>
+      <tbody>
+        <tr *ngFor="let h of history()">
+          <td><a class="code" [routerLink]="['/work-items/item', h.w.code]">{{ h.w.code }}</a> {{ h.w.title }}</td>
+          <td class="num">{{ h.w.estimateHours | hm }}</td>
+          <td class="num">{{ h.w.loggedHours | hm }}</td>
+          <td class="num" [class.red]="h.ratio > 1.25" [class.green]="h.ratio >= 0.75 && h.ratio <= 1.25">
+            {{ h.ratio >= 1 ? '+' : '' }}{{ (h.ratio - 1) * 100 | number:'1.0-0' }}%</td>
+          <td class="w-bar"><div class="rb"><div class="mark"></div><div class="fill" [class.over]="h.ratio > 1"
+               [style.width.%]="(h.ratio > 2 ? 2 : h.ratio) / 2 * 100"></div></div></td>
+        </tr>
+      </tbody>
+    </table>
+  </section>
+</div>

@@ -1,0 +1,182 @@
+<div class="im">
+  <div class="head">
+    <div>
+      <div class="crumb"><a routerLink="/requirements">Requirements</a> / Import</div>
+      <h1>Import requirements</h1>
+      <p class="sub">Create many requirements, with their acceptance criteria, from an Excel (.xlsx) or CSV file. Check the columns and every requirement before anything is created.</p>
+    </div>
+    <button class="btn" (click)="downloadTemplate()"><i class="pi pi-download"></i> Template (CSV)</button>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+
+  <ng-container *ngIf="!loading() && !loadError()">
+    <!-- result -->
+    <section class="panel done" *ngIf="created().length">
+      <h3><i class="pi pi-check-circle"></i> Imported {{ created().length }} requirement{{ created().length === 1 ? '' : 's' }}</h3>
+      <div class="made">
+        <div *ngFor="let c of created()">
+          <span class="src" *ngIf="c.sourceId">{{ c.sourceId }} →</span>
+          <a [routerLink]="['/requirements', c.item.code]">{{ c.item.code }}</a> {{ c.item.title }}
+          <span class="src" *ngIf="c.item.acceptanceCriteria?.length"> · {{ c.item.acceptanceCriteria!.length }} criteria</span>
+        </div>
+      </div>
+      <div class="actions">
+        <a class="btn primary" routerLink="/requirements"><i class="pi pi-list"></i> View requirements</a>
+        <a class="btn" routerLink="/work-items/import"><i class="pi pi-file-import"></i> Import their work items</a>
+        <button class="btn" *ngIf="!file()" (click)="reset()"><i class="pi pi-upload"></i> Import another file</button>
+      </div>
+    </section>
+
+    <!-- 1. file -->
+    <section class="panel" *ngIf="!created().length || file()">
+      <h3><span class="step">1</span> File</h3>
+      <label *ngIf="!file()" class="drop" [class.over]="dragging()"
+             (dragover)="$event.preventDefault(); dragging.set(true)" (dragleave)="dragging.set(false)" (drop)="onDrop($event)">
+        <input type="file" accept=".xlsx,.xlsm,.csv,.tsv" (change)="onPick($event)" hidden />
+        <i class="pi" [ngClass]="reading() ? 'pi-spin pi-spinner' : 'pi-file-excel'"></i>
+        <strong>{{ reading() ? 'Reading…' : 'Drop an Excel or CSV file here, or click to choose' }}</strong>
+        <span>.xlsx or .csv · one requirement per row (extra rows with the same ID or title add acceptance criteria) · a header row with at least a Title column</span>
+      </label>
+      <div class="alert" *ngIf="fileError()"><i class="pi pi-exclamation-circle"></i> {{ fileError() }}</div>
+
+      <div class="file" *ngIf="file() as f">
+        <i class="pi pi-file-excel"></i>
+        <div class="fname">
+          <strong>{{ f.name }}</strong>
+          <span>{{ counts().total }} requirement{{ counts().total === 1 ? '' : 's' }}<ng-container *ngIf="counts().rows !== counts().total"> from {{ counts().rows }} rows</ng-container> · header on row {{ headerRow() + 1 }}</span>
+        </div>
+        <label class="inline" *ngIf="f.sheets.length > 1">Sheet
+          <select [ngModel]="sheetIndex()" (ngModelChange)="selectSheet($event)">
+            <option *ngFor="let s of f.sheets; let i = index" [ngValue]="i">{{ s.name }} ({{ s.rows.length }} rows)</option>
+          </select>
+        </label>
+        <button class="btn" (click)="reset()"><i class="pi pi-times"></i> Choose another file</button>
+      </div>
+    </section>
+
+    <ng-container *ngIf="file()">
+      <div class="two">
+        <!-- 2. defaults -->
+        <section class="panel">
+          <h3><span class="step">2</span> Defaults for empty cells</h3>
+          <label class="field"><span>Project <span class="req" *ngIf="needsProject()">*</span></span>
+            <select [ngModel]="projectId()" (ngModelChange)="projectId.set($event)" [class.invalid]="needsProject() && !projectId()">
+              <option [ngValue]="null">{{ needsProject() ? 'Select a project' : 'None (every row names its project)' }}</option>
+              <option *ngFor="let p of projects()" [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option>
+            </select>
+            <span class="err" *ngIf="needsProject() && !projectId()">Some rows have no project: choose one for them.</span>
+          </label>
+          <div class="row3">
+            <label class="field">Priority
+              <select [ngModel]="priority()" (ngModelChange)="priority.set($event)">
+                <option *ngFor="let p of priorities" [ngValue]="p.value">{{ p.label }}</option>
+              </select>
+            </label>
+            <label class="field">Stage
+              <select [ngModel]="status()" (ngModelChange)="status.set($event)">
+                <option *ngFor="let s of stages" [ngValue]="s">{{ s }}</option>
+              </select>
+            </label>
+            <label class="field">Requested by
+              <input class="txt" type="text" maxlength="200" [ngModel]="source()" (ngModelChange)="source.set($event)" placeholder="e.g. Customer name" />
+            </label>
+          </div>
+          <p class="hint">Values in the file win; these fill only the cells that are empty or columns the file doesn't have. New requirements start as Draft or In Review; approve them afterwards.</p>
+        </section>
+
+        <!-- 3. columns -->
+        <section class="panel">
+          <h3><span class="step">3</span> Columns</h3>
+          <div class="map">
+            <ng-container *ngFor="let f of fields">
+              <span class="fl">{{ f.label }}<span class="req" *ngIf="f.required"> *</span></span>
+              <select [ngModel]="mapping()[f.key] ?? null" (ngModelChange)="setColumn(f.key, $event)" [class.invalid]="f.required && mapping()[f.key] == null">
+                <option [ngValue]="null">— not in file —</option>
+                <option *ngFor="let c of columns()" [ngValue]="c.index">{{ colLetter(c.index) }} · {{ c.label }}</option>
+              </select>
+              <span class="ex" [title]="sample(mapping()[f.key])">{{ sample(mapping()[f.key]) }}</span>
+            </ng-container>
+          </div>
+          <p class="hint">Acceptance criteria: one per line, bullet or number in the cell (or separated by “;”).</p>
+          <p class="hint" *ngIf="mapping().sourceId != null">The file's own IDs aren't kept as codes (the app numbers requirements itself); you'll see which new code each became.</p>
+        </section>
+      </div>
+
+      <!-- 4. review -->
+      <section class="panel">
+        <h3><span class="step">4</span> Review</h3>
+        <div class="alert" *ngIf="mapping().title == null"><i class="pi pi-exclamation-circle"></i> Choose which column holds the title.</div>
+
+        <ng-container *ngIf="mapping().title != null">
+          <div class="bar">
+            <div class="chips">
+              <button [class.on]="filter() === 'all'" (click)="filter.set('all')">All {{ counts().total }}</button>
+              <button [class.on]="filter() === 'ready'" (click)="filter.set('ready')" class="g">To import {{ toImport().length }}</button>
+              <button [class.on]="filter() === 'problems'" (click)="filter.set('problems')" [class.r]="counts().errors">
+                Needs attention {{ counts().errors + counts().warnings }}</button>
+            </div>
+            <label class="check" *ngIf="counts().duplicates">
+              <input type="checkbox" [ngModel]="skipDuplicates()" (ngModelChange)="setSkipDuplicates($event)" />
+              Skip {{ counts().duplicates }} duplicate{{ counts().duplicates === 1 ? '' : 's' }}
+            </label>
+          </div>
+          <div class="alert" *ngIf="counts().errors"><i class="pi pi-exclamation-circle"></i>
+            {{ counts().errors }} requirement{{ counts().errors === 1 ? '' : 's' }} can't be imported as {{ counts().errors === 1 ? 'it is' : 'they are' }}. Fix the file or the defaults above, or import the rest without {{ counts().errors === 1 ? 'it' : 'them' }}.</div>
+
+          <div class="tbl">
+            <table>
+              <thead>
+                <tr>
+                  <th class="c"><input type="checkbox" [checked]="allTicked()" (change)="toggleAll()" [disabled]="!importable().length" title="Tick or untick all importable requirements" /></th>
+                  <th>Row</th><th>Title</th><th>Acceptance criteria</th><th>Priority</th><th>Stage</th><th>Requested by</th><th>Target</th><th>Project</th><th>Check</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr *ngFor="let d of shown()" [class.bad]="d.errors.length" [class.off]="!d.errors.length && !included(d)">
+                  <td class="c"><input type="checkbox" [checked]="included(d)" [disabled]="d.errors.length" (change)="toggle(d)" /></td>
+                  <td class="muted nowrap">{{ d.line }}<ng-container *ngIf="d.lines > 1">–{{ d.line + d.lines - 1 }}</ng-container><div *ngIf="d.sourceId" class="src">{{ d.sourceId }}</div></td>
+                  <td class="t">
+                    <strong>{{ d.item.title || '—' }}</strong>
+                    <div class="desc" *ngIf="d.item.description" [title]="d.item.description">{{ d.item.description }}</div>
+                  </td>
+                  <td class="ac">
+                    <ng-container *ngIf="d.item.acceptanceCriteria?.length; else noAc">
+                      <ol [class.all]="open() === d.line">
+                        <li *ngFor="let c of d.item.acceptanceCriteria">{{ c }}</li>
+                      </ol>
+                      <a *ngIf="d.item.acceptanceCriteria!.length > 2" (click)="open.set(open() === d.line ? null : d.line)">
+                        {{ open() === d.line ? 'Show less' : 'All ' + d.item.acceptanceCriteria!.length }}</a>
+                    </ng-container>
+                    <ng-template #noAc><span class="muted">None</span></ng-template>
+                  </td>
+                  <td><span class="prio" [ngClass]="'p-' + d.item.priority">{{ d.item.priority }}</span></td>
+                  <td class="nowrap">{{ d.item.status }}</td>
+                  <td>{{ d.item.source || '' }}</td>
+                  <td class="muted nowrap">{{ d.item.targetDate || '' }}</td>
+                  <td>{{ d.projectLabel || '—' }}</td>
+                  <td class="chk">
+                    <div *ngFor="let e of d.errors" class="e"><i class="pi pi-times-circle"></i> {{ e }}</div>
+                    <div *ngFor="let w of d.warnings" class="w"><i class="pi pi-exclamation-triangle"></i> {{ w }}</div>
+                    <span *ngIf="!d.errors.length && !d.warnings.length" class="ok"><i class="pi pi-check"></i></span>
+                  </td>
+                </tr>
+                <tr *ngIf="!shown().length"><td colspan="10" class="empty">No requirements here.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </ng-container>
+
+        <div class="alert" *ngIf="error()"><i class="pi pi-exclamation-circle"></i> {{ error() }}</div>
+        <div class="foot">
+          <span class="muted">{{ toImport().length }} of {{ counts().total }} requirements will be created<ng-container *ngIf="counts().criteria"> · {{ counts().criteria }} acceptance criteria</ng-container></span>
+          <button class="btn primary" (click)="runImport()" [disabled]="!toImport().length || importing()">
+            <i class="pi" [ngClass]="importing() ? 'pi-spin pi-spinner' : 'pi-upload'"></i>
+            {{ importing() ? (progress() || 'Importing…') : 'Import ' + toImport().length + ' requirement' + (toImport().length === 1 ? '' : 's') }}
+          </button>
+        </div>
+      </section>
+    </ng-container>
+  </ng-container>
+</div>

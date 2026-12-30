@@ -1,0 +1,22 @@
+/* Shared look for report tabs (Tailwind is loaded from a CDN, so no @apply). */
+.rpt .kpi { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; padding: 1rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.rpt .kpi-bad { background: rgba(254, 242, 242, .6); border-color: #fecaca; }
+.rpt .kpi-l { font-size: 9px; font-weight: 700; color: #94a3b8; text-transform: uppercase; letter-spacing: .1em; margin-bottom: .25rem; }
+.rpt .kpi-v { font-size: 1.75rem; line-height: 2.1rem; font-weight: 800; color: #1e293b; }
+.rpt .kpi-bad .kpi-v { color: #b91c1c; }
+.rpt .kpi-s { font-size: 11px; color: #64748b; margin-top: .15rem; }
+.rpt .card { background: #fff; border: 1px solid #e2e8f0; border-radius: 0.75rem; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+.rpt .card-head { padding: .75rem 1.25rem; border-bottom: 1px solid #f1f5f9; display: flex; align-items: center; justify-content: space-between; gap: .75rem; }
+.rpt .card-h { font-size: 14px; font-weight: 800; color: #1e293b; margin: 0; }
+.rpt .btn-sm { padding: .3rem .65rem; border: 1px solid #e2e8f0; border-radius: .4rem; font-size: 12px; font-weight: 700; color: #475569; background: #fff; }
+.rpt .btn-sm:hover { background: #f8fafc; }
+.rpt .tbl { width: 100%; font-size: 12px; border-collapse: collapse; }
+.rpt .tbl thead th { font-size: 10px; font-weight: 700; color: #94a3b8; text-transform: uppercase; padding: .5rem .6rem; text-align: center; border-bottom: 1px solid #f1f5f9; white-space: nowrap; }
+.rpt .tbl tbody td { padding: .55rem .6rem; text-align: center; border-top: 1px solid #f1f5f9; vertical-align: middle; }
+.rpt .tbl th:first-child, .rpt .tbl td:first-child { padding-left: 1.25rem; }
+.rpt .cell { display: inline-block; padding: .15rem .45rem; border-radius: .3rem; font-weight: 700; font-size: 11px; }
+.rpt .empty { padding: 2.5rem 1rem; text-align: center; color: #94a3b8; font-size: 13px; }
+@media print {
+  .rpt .no-print { display: none !important; }
+  .rpt .card, .rpt .kpi { box-shadow: none; break-inside: avoid; }
+}

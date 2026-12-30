@@ -1,0 +1,265 @@
+<div class="w-full pb-24 pt-5 px-6 font-sans text-slate-800 tracking-tight">
+
+  @if (loading()) {
+    <div class="mt-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading…</div>
+  } @else if (loadError() && !week()) {
+    <div class="mt-16 mx-auto max-w-md bg-white border border-red-200 rounded-xl p-6 text-center shadow-sm">
+      <i class="pi pi-exclamation-circle text-2xl text-red-500"></i>
+      <p class="mt-2 text-sm text-slate-700">{{ loadError() }}</p>
+    </div>
+  } @else if (week(); as w) {
+
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm p-4 mb-5 flex items-center justify-between gap-4 flex-wrap">
+    <div class="flex items-center gap-2">
+      <button (click)="go(-1)" title="Previous week" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-left text-xs"></i></button>
+      <button (click)="go(1)" title="Next week" class="w-8 h-8 rounded-md border border-slate-200 text-slate-500 hover:text-indigo-600 flex items-center justify-center"><i class="pi pi-chevron-right text-xs"></i></button>
+      <h1 class="ml-2 text-[16px] font-extrabold">{{ F.weekLabel(w.weekStart) }}</h1>
+      @if (w.weekStart !== F.mondayOf(today)) { <button (click)="go('now')" class="ml-1 px-2.5 py-1 rounded-md border border-slate-200 text-[12px] font-bold text-indigo-600 hover:bg-indigo-50">This week</button> }
+      <span class="ml-2 px-2 py-1 rounded-md border text-[11px] font-bold" [class]="STATUS_CLASS[w.status]">{{ w.status }}</span>
+    </div>
+    <div class="flex items-center gap-3">
+      <div class="text-[13px]"><strong class="text-lg mr-1">{{ F.hours(w.totalHours) }}</strong><span class="text-slate-400 font-bold">/ {{ F.hours(w.standardHours) }}</span></div>
+      <button (click)="exportCsv()" [disabled]="!w.rows.length" class="px-3 py-1.5 rounded-md border border-slate-200 text-[12px] font-bold text-slate-600 hover:bg-slate-50 disabled:opacity-40"><i class="pi pi-download text-[11px]"></i> CSV</button>
+      @if (mayEdit()) { <a routerLink="/timesheets/submit" [queryParams]="{ week: w.weekStart }" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold hover:bg-indigo-700">
+        @if (w.status === 'Draft' || w.status === 'Rejected') { Review &amp; submit } @else { View submission }
+      </a> }
+    </div>
+  </div>
+
+  @if (w.status === 'Rejected') {
+    <div class="mb-4 px-4 py-3 rounded-lg bg-red-50 border border-red-200 text-[12px] text-red-800"><strong>Rejected by {{ w.decidedByName }}:</strong> {{ w.decisionNote }}</div>
+  } @else if (w.locked) {
+    <div class="mb-4 px-4 py-3 rounded-lg bg-amber-50 border border-amber-200 text-[12px] text-amber-800"><i class="pi pi-lock text-[11px]"></i> {{ w.status }}: read-only.
+      @if (mayEdit() && w.status === 'Submitted') { Recall it on the Submit tab to edit. }</div>
+  } @else if (!mayEdit()) {
+    <div class="mb-4 px-4 py-3 rounded-lg bg-slate-50 border border-slate-200 text-[12px] text-slate-600"><i class="pi pi-info-circle text-[11px]"></i> Your role can only view this grid. Log your time on the <a routerLink="/timesheets/my-timesheet" class="font-bold text-indigo-600 hover:underline">My Timesheet</a> tab.</div>
+  }
+  @if (error()) { <p class="mb-4 px-4 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ error() }}</p> }
+  @if (notice()) { <p class="mb-4 px-4 py-2 rounded-md bg-slate-50 border border-slate-200 text-[12px] text-slate-600">{{ notice() }}</p> }
+
+      <ng-template #rowTpl let-r let-w="w">
+          <tr class="align-middle" [class.bg-red-50]="confirmRemove() === key(r)">
+          <td class="px-4 py-2">
+            @if (picking() === key(r)) {
+              <div class="flex items-center gap-1">
+                <ng-container *ngTemplateOutlet="pickerTpl; context: { $implicit: key(r), itemId: r.workItemId, label: 'Change work item' }"></ng-container>
+                <button (click)="picking.set(null)" title="Cancel" class="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"><i class="pi pi-times text-[10px]"></i></button>
+              </div>
+              @if (moveTo(); as to) { <app-activity-select class="mt-1" [projectId]="moveProject()" [value]="null" [manual]="true" (valueChange)="changeRow(r, to, $event)" label="Activity for the moved time" /> }
+              @if (hasTime(r)) { <div class="mt-1 text-[10px] text-slate-500">This week's {{ F.hours(rowTotal(r)) }} moves to the item you pick, notes included.</div> }
+            } @else {
+            <div class="flex items-start gap-2">
+            <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 text-[10px] font-bold text-slate-400">
+              @if (generalIds().has(r.workItemId)) {
+                <span class="px-1 rounded border border-violet-200 text-violet-700">General</span>
+              } @else {
+                @if (r.code) { <a [routerLink]="['/work-items/item', r.code]" class="font-mono text-slate-500 hover:text-indigo-600">{{ r.code }}</a> }
+                <span class="truncate max-w-[180px]">{{ r.projectName || r.projectCode }}</span>
+              }
+              @if (!isExtra(r)) {
+                <span class="px-1 rounded border" [class]="asRow(r).classification === 'Billable' ? 'border-emerald-200 text-emerald-700' : asRow(r).classification === 'Unclassified' ? 'border-slate-200 text-slate-400' : 'border-sky-200 text-sky-700'">{{ asRow(r).classification }}</span>
+              }
+            </div>
+            <div class="font-bold text-slate-800" [title]="isExtra(r) ? descriptionOf(r) : asRow(r).notes.join('\n')">{{ r.title }}
+              @if (!isExtra(r) && asRow(r).entriesWithoutNote) { <i class="pi pi-comment text-[9px] text-amber-500" [title]="asRow(r).entriesWithoutNote + ' entries without a note'"></i> }
+            </div>
+            @if (locked()) { @if (r.activity) { <div class="text-[11px] font-bold text-indigo-700" data-activity>{{ r.activity }}</div> } }
+            @else { <app-activity-select class="mt-1 max-w-[220px]" [projectId]="projectOf(r)" [value]="r.activityId" [own]="{ id: r.activityId, name: r.activity }" [manual]="!isExtra(r)" [compact]="true"
+                      [disabled]="rowBusy() === key(r)" (valueChange)="setActivity(r, $event)" [label]="'Activity for ' + r.title" /> }
+
+            </div>
+            @if (!locked()) {
+              @if (confirmRemove() === key(r)) {
+                <div class="flex items-center gap-1 shrink-0 text-[11px]">
+                  <span class="font-bold text-red-700">Delete {{ F.hours(rowTotal(r)) }}?</span>
+                  <button (click)="removeRow(r)" [disabled]="rowBusy() === key(r)" class="px-2 py-1 rounded bg-red-600 text-white font-bold disabled:opacity-50">Delete</button>
+                  <button (click)="confirmRemove.set(null)" class="px-2 py-1 rounded border border-slate-200 bg-white font-bold text-slate-600">Keep</button>
+                </div>
+              } @else {
+                <div class="flex items-center gap-0.5 shrink-0">
+                  <button (click)="startPick(r)" [disabled]="rowBusy() === key(r)" title="Change work item" aria-label="Change work item"
+                          class="w-6 h-6 rounded text-slate-300 hover:text-indigo-600 hover:bg-indigo-50 flex items-center justify-center disabled:opacity-50"><i class="pi pi-arrow-right-arrow-left text-[10px]"></i></button>
+                  <button (click)="removeRow(r)" [disabled]="rowBusy() === key(r)" [title]="hasTime(r) ? 'Remove row and delete its time' : 'Remove row'" aria-label="Remove row"
+                          class="w-6 h-6 rounded text-slate-300 hover:text-red-600 hover:bg-red-50 flex items-center justify-center disabled:opacity-50"><i class="pi pi-trash text-[10px]"></i></button>
+                </div>
+              }
+            }
+            </div>
+            }
+          </td>
+          @if (showEstimates()) {
+            <td class="px-2 py-2 text-right text-[11px] text-slate-500">
+              @if (!isExtra(r)) { {{ asRow(r).estimateHours != null ? F.hours(asRow(r).estimateHours) : '—' }} / {{ F.hours(asRow(r).itemLoggedHours) }} }
+            </td>
+          }
+          @for (d of w.days; track d.date; let i = $index) {
+            <td class="group relative px-1 py-1.5 text-center" [class.bg-slate-50]="d.weekend">
+              @if (editableDay(i) && cell(r, i) > 0) {
+                <button (click)="openDetail(r, i)" title="Edit entries (hours, note)" aria-label="Edit entries"
+                        class="absolute top-0 right-0 w-4 h-4 rounded-full bg-white border border-slate-200 text-slate-400 hover:text-indigo-600 items-center justify-center hidden group-hover:flex focus:flex">
+                  <i class="pi pi-pencil text-[7px]"></i>
+                </button>
+              }
+              @if (editableDay(i)) {
+                <input type="text" inputmode="text" autocomplete="off" [value]="cell(r, i) ? clockHours(cell(r, i)) : ''"
+                       [title]="needsActivity(r) ? 'Choose an activity first' : (cell(r, i) ? F.hours(cell(r, i)) + ' · ' : '') + 'Type 1:30, 1h 30m, 45m or 1.5'" placeholder="·" [attr.aria-label]="r.title + (r.activity ? ' ' + r.activity : '') + ' ' + d.date"
+                       (change)="setCell(r, i, $any($event.target))" (keydown.enter)="$any($event.target).blur()"
+                       [disabled]="saving() === key(r) + ':' + i || needsActivity(r)"
+                       class="w-[60px] px-1 py-1 text-center rounded border border-transparent hover:border-slate-200 focus:border-indigo-400 focus:outline-none font-bold placeholder:text-slate-300"
+                       [class.text-red-600]="cell(r, i) > 10" [class.bg-indigo-50]="cell(r, i) > 0">
+              } @else {
+                <span class="font-bold" [class.text-slate-300]="!cell(r, i)">{{ cell(r, i) ? F.hours(cell(r, i)) : '·' }}</span>
+              }
+            </td>
+          }
+          <td class="px-3 py-2 text-right font-extrabold">
+            @if (isExtra(r)) { <span class="text-slate-300">·</span> } @else { {{ F.hours(rowTotal(r)) }} }
+          </td>
+        </tr>
+      </ng-template>
+      <ng-template #pickerTpl let-current let-itemId="itemId" let-label="label">
+        <select #sel (change)="pick(current, sel.value)" [attr.aria-label]="label"
+                class="flex-1 min-w-0 w-full px-2 py-1.5 border border-indigo-300 rounded-md bg-white text-[12px] focus:outline-none focus:border-indigo-500">
+          <option value="" [selected]="current === 'new'">{{ current === 'new' ? 'Choose a work item…' : 'Move to…' }}</option>
+          @if (options(current === 'new' ? null : itemId); as o) {
+            @if (o.mine.length) { <optgroup label="My work items">@for (i of o.mine; track i.id) { <option [value]="i.id" [selected]="i.id === (moveTo() ?? itemId)" [disabled]="i.id === itemId">{{ i.code }} · {{ i.title }}</option> }</optgroup> }
+            @if (o.general.length) { <optgroup label="General activities">@for (i of o.general; track i.id) { <option [value]="i.id" [selected]="i.id === (moveTo() ?? itemId)" [disabled]="i.id === itemId">{{ i.title }}</option> }</optgroup> }
+            @if (o.others.length) { <optgroup label="Other open work items">@for (i of o.others; track i.id) { <option [value]="i.id" [selected]="i.id === (moveTo() ?? itemId)" [disabled]="i.id === itemId">{{ i.code }} · {{ i.title }}@if (i.projectName) { ({{ i.projectName }}) }</option> }</optgroup> }
+          }
+        </select>
+      </ng-template>
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm overflow-x-auto">
+    <table class="w-full text-[12px]">
+      <thead>
+        <tr class="border-b border-slate-100 text-[10px] font-bold text-slate-400 uppercase tracking-wider">
+          <th class="text-left px-4 py-2 min-w-[280px]">Work item</th>
+          @if (showEstimates()) { <th class="px-2 py-2 text-right w-24">{{ auth.seesAllHours() ? 'Item est / logged' : 'Item est / your hours' }}</th> }
+          @for (d of w.days; track d.date; let i = $index) {
+            <th class="px-1 py-2 w-[72px] text-center" [class.bg-slate-50]="d.weekend" [class.bg-amber-50]="d.dayOff" [class.text-indigo-700]="d.today" [title]="d.dayOff ?? ''">
+              <div>{{ F.dayHead(d.date).dow }}</div><div class="text-[11px] text-slate-600">{{ F.dayHead(d.date).day }}</div>
+              @if (d.dayOff) { <div class="text-[9px] text-amber-700 normal-case truncate max-w-[68px] mx-auto"><i class="pi pi-sun text-[8px]"></i> {{ d.dayOff }}</div> }
+            </th>
+          }
+          <th class="px-3 py-2 text-right w-20">Total</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        @for (r of workRows(); track key(r)) {
+          <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: r, w: w }"></ng-container>
+        } @empty {
+          @if (picking() !== 'new') {
+            <tr><td [attr.colspan]="9 + (showEstimates() ? 1 : 0)" class="py-10 text-center text-slate-400 text-[13px]">No time this week yet.{{ locked() ? '' : ' Use "Add row" to pick a work item or a general activity (meetings, training…).' }}</td></tr>
+          }
+        }
+        @if (picking() === 'new') {
+          <tr class="bg-indigo-50/40">
+            <td class="px-4 py-2" [attr.colspan]="9 + (showEstimates() ? 1 : 0)">
+              <div class="flex items-center gap-2 max-w-[560px]">
+                <ng-container *ngTemplateOutlet="pickerTpl; context: { $implicit: 'new', label: 'Work item for the new row' }"></ng-container>
+                <button (click)="picking.set(null)" title="Cancel" class="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"><i class="pi pi-times text-[10px]"></i></button>
+              </div>
+            </td>
+          </tr>
+        }
+        @if (generalRows().length) {
+          <tr class="bg-violet-50/50"><td [attr.colspan]="9 + (showEstimates() ? 1 : 0)" class="px-4 py-1.5 text-[10px] font-bold text-violet-700 uppercase tracking-wider"><i class="pi pi-users text-[10px]"></i> General activities <span class="normal-case font-medium text-violet-500">· meetings, team building and other non-project time</span></td></tr>
+          @for (r of generalRows(); track key(r)) {
+            <ng-container *ngTemplateOutlet="rowTpl; context: { $implicit: r, w: w }"></ng-container>
+          }
+        }
+        @if (leave().length) {
+          <tr class="bg-violet-50/50"><td [attr.colspan]="9 + (showEstimates() ? 1 : 0)" class="px-4 py-1.5 text-[10px] font-bold text-violet-700 uppercase tracking-wider">
+            <i class="pi pi-sun text-[10px]"></i> Leave <span class="normal-case font-medium text-violet-500">· approved time off, counted in your hours ·</span>
+            <a routerLink="/timesheets/leave" class="normal-case font-bold text-violet-700 hover:underline">Manage leave</a>
+          </td></tr>
+          @for (l of leave(); track l.type) {
+            <tr class="align-middle" data-leave-row>
+              <td class="px-4 py-2">
+                <div class="text-[10px] font-bold text-violet-600"><span class="px-1 rounded border border-violet-200">Leave</span></div>
+                <div class="font-bold text-slate-800">{{ l.type }}</div>
+              </td>
+              @if (showEstimates()) { <td></td> }
+              @for (h of l.days; track $index) {
+                <td class="px-1 py-1.5 text-center" [class.bg-slate-50]="w.days[$index].weekend">
+                  @if (h) { <span class="inline-block w-[60px] py-1 rounded bg-violet-50 text-violet-700 font-bold" [title]="l.type + ' (from your approved leave)'">{{ clockHours(h) }}</span> }
+                  @else { <span class="text-slate-300">·</span> }
+                </td>
+              }
+              <td class="px-3 py-2 text-right font-extrabold">{{ F.hours(l.total) }}</td>
+            </tr>
+          }
+        }
+      </tbody>
+      <tfoot>
+        <tr class="border-t-2 border-slate-200 bg-slate-50/60 font-extrabold">
+          <td class="px-4 py-2 text-[11px] text-slate-500 uppercase tracking-wider">Day total</td>
+          @if (showEstimates()) { <td></td> }
+          @for (d of w.days; track d.date) {
+            <td class="px-1 py-2 text-center" [class]="d.hours > 10 ? 'text-red-600' : d.hours >= 8 ? 'text-emerald-600' : d.hours ? 'text-slate-700' : 'text-slate-300'">{{ d.hours ? F.hours(d.hours) : '·' }}</td>
+          }
+          <td class="px-3 py-2 text-right">{{ F.hours(w.totalHours) }}</td>
+        </tr>
+      </tfoot>
+    </table>
+  </div>
+
+  <div class="mt-4 flex items-center gap-2 flex-wrap text-[12px]">
+    @if (!locked()) {
+      <button (click)="startAdd()" [disabled]="picking() === 'new'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold hover:bg-indigo-700 disabled:opacity-40"><i class="pi pi-plus text-[10px]"></i> Add row</button>
+      <button (click)="copyLastWeek()" class="px-3 py-1.5 rounded-md border border-slate-200 font-bold text-slate-600 hover:bg-slate-50"><i class="pi pi-copy text-[10px]"></i> Copy rows from last week</button>
+    }
+    <label class="ml-auto flex items-center gap-1.5 text-slate-500 font-medium cursor-pointer">
+      <input type="checkbox" [checked]="showEstimates()" (change)="showEstimates.set($any($event.target).checked)"> Show item estimates
+    </label>
+  </div>
+  @if (!locked()) {
+  <p class="mt-2 text-[11px] text-slate-400">Each cell is your total for that row on that day, as hours:minutes. Type <code>0:05</code>, <code>45m</code>, <code>1h 30m</code> or <code>1.5</code>. Changing it replaces that day's entries with one (their notes are kept). Clear a cell to remove the time. Use <i class="pi pi-arrow-right-arrow-left text-[9px]"></i> on a row to move its week's time to another work item, and <i class="pi pi-trash text-[9px]"></i> to remove the row. Hover a filled cell and click <i class="pi pi-pencil text-[9px]"></i> to edit its entries one by one. On projects with set activities, each row is one activity: add the work item again for another.</p>
+  }
+
+  @if (detail(); as dt) {
+    <div class="fixed inset-0 z-50 bg-slate-900/30 flex items-start justify-center pt-24 px-4" (click)="closeDetail()">
+      <div class="w-full max-w-xl bg-white rounded-xl shadow-xl border border-slate-200" (click)="$event.stopPropagation()" role="dialog" aria-label="Edit time entries">
+        <div class="px-5 py-3 border-b border-slate-100 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="text-[10px] font-bold text-slate-400 uppercase tracking-widest">{{ F.longDate(dt.date) }}</div>
+            <div class="text-[14px] font-extrabold truncate">@if (dt.code) { <span class="font-mono text-slate-500 text-[12px]">{{ dt.code }}</span> } {{ dt.title }}</div>
+          </div>
+          <button (click)="closeDetail()" title="Close" class="w-7 h-7 rounded-md text-slate-400 hover:text-slate-700 hover:bg-slate-100 flex items-center justify-center shrink-0"><i class="pi pi-times text-[11px]"></i></button>
+        </div>
+        @if (detailError()) { <p class="mx-5 mt-3 px-3 py-2 rounded-md bg-red-50 border border-red-200 text-[12px] text-red-700">{{ detailError() }}</p> }
+        @for (l of detailLines(); track l.entryId ?? $index) {
+          @if (editId() && editId() === l.entryId) {
+            <form (ngSubmit)="saveEdit(l)" class="px-5 py-3 border-b last:border-b-0 border-slate-100 bg-indigo-50/40 flex flex-col gap-2 text-[12px]">
+              <div class="flex gap-2">
+                <app-activity-select class="w-44 shrink-0" [projectId]="projectOf(l)" [value]="editActivity()" (valueChange)="editActivity.set($event)" [own]="{ id: l.activityId, name: l.activity }" />
+                <app-duration-input [value]="editHours()" (valueChange)="editHours.set($event)" label="Time"></app-duration-input>
+                <input name="en" maxlength="500" placeholder="What did you do?" [ngModel]="editNote()" (ngModelChange)="editNote.set($event)" class="flex-1 px-2 py-1.5 border border-slate-200 rounded-md">
+              </div>
+              <div class="flex justify-end gap-2">
+                <button type="button" (click)="editId.set(null)" class="px-3 py-1.5 rounded-md border border-slate-200 bg-white font-bold text-slate-600 hover:bg-slate-50">Cancel</button>
+                <button type="submit" [disabled]="busy() === l.entryId" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white font-bold disabled:opacity-50">Save changes</button>
+              </div>
+            </form>
+          } @else {
+            <div class="entry-row px-5 py-3 border-b last:border-b-0 border-slate-100 flex items-center gap-3">
+              <div class="flex-1 min-w-0 text-[12px]">
+                @if (l.note) { <span class="text-slate-700">{{ l.note }}</span> } @else { <span class="text-slate-400 italic">No note</span> }
+              </div>
+              <span class="text-[14px] font-extrabold text-indigo-700 shrink-0">{{ F.hours(l.hours) }}</span>
+              @if (l.entryId) {
+                <button (click)="startEdit(l)" [disabled]="!!busy()" title="Edit entry"
+                        class="w-7 h-7 rounded-md border border-slate-200 text-slate-400 hover:text-indigo-600 flex items-center justify-center shrink-0 disabled:opacity-50"><i class="pi pi-pencil text-[11px]"></i></button>
+                <button (click)="deleteEntry(l)" [disabled]="busy() === l.entryId" title="Delete entry"
+                        class="w-7 h-7 rounded-md border border-slate-200 text-slate-400 hover:text-red-600 flex items-center justify-center shrink-0 disabled:opacity-50"><i class="pi pi-trash text-[11px]"></i></button>
+              }
+            </div>
+          }
+        } @empty {
+          <p class="px-5 py-6 text-center text-[12px] text-slate-400">No entries left in this cell.</p>
+        }
+      </div>
+    </div>
+  }
+  }
+</div>

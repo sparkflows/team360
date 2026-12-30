@@ -1,0 +1,42 @@
+<div class="editor" [class.disabled]="disabled()" [class.over]="dragOver()"
+     (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+  <div class="head">
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'write'" [class.on]="tab() === 'write'" (click)="show('write')">Write</button>
+      <button type="button" role="tab" [attr.aria-selected]="tab() === 'preview'" [class.on]="tab() === 'preview'" (click)="show('preview')">Preview</button>
+    </div>
+    <div class="toolbar" role="toolbar" aria-label="Formatting" [class.dim]="tab() !== 'write'">
+      @for (group of groups; track $index; let last = $last) {
+        @for (t of group; track t.id) {
+          <button type="button" class="tool" [title]="t.title" [attr.aria-label]="t.title" [disabled]="disabled()"
+                  (mousedown)="$event.preventDefault()" (click)="runTool(t)">
+            <svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path [attr.d]="t.path" /></svg>
+          </button>
+        }
+        @if (!last) { <span class="sep"></span> }
+      }
+    </div>
+  </div>
+
+  <div class="body">
+    <textarea #ta [hidden]="tab() !== 'write'" [attr.id]="inputId()" [value]="value()" [placeholder]="placeholder()"
+              [attr.maxlength]="maxLength()" [disabled]="disabled()" [style.min-height.px]="minHeight()"
+              (input)="onInput($event)" (blur)="onBlur()" (keydown)="onKeydown($event)"></textarea>
+    @if (tab() === 'preview') {
+      <div class="preview" [style.min-height.px]="minHeight()">
+        @if (value().trim()) { <app-markdown-view [text]="value()" /> }
+        @else { <p class="empty">Nothing to preview</p> }
+      </div>
+    }
+  </div>
+
+  <div class="foot">
+    @if (allowFiles()) {
+      <input #fileInput type="file" multiple hidden (change)="onPicked($event)" />
+      <button type="button" class="files" (click)="pickFiles()" [disabled]="disabled()">
+        <i class="pi pi-paperclip"></i> Paste, drop, or click to add files
+      </button>
+    }
+    <span class="md-hint"><svg viewBox="0 0 208 128" width="20" height="12" aria-hidden="true"><path fill="currentColor" d="M30 98V30h20l20 25 20-25h20v68H90V59L70 84 50 59v39zm125 0-30-33h20V30h20v35h20z"/></svg> Markdown is supported</span>
+  </div>
+</div>

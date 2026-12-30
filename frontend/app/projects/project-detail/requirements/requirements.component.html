@@ -1,0 +1,188 @@
+<div class="requirements-container">
+  <div class="req-header-top">
+    <div>
+      <h2 style="margin:0; font-size: 20px; color: #0f172a; display: flex; align-items: center; gap: 12px;">Project Requirements & Traceability Ledger <span class="badge" style="background:#e0e7ff; color:#4f46e5;">24 Specifications</span></h2>
+      <p style="margin: 8px 0 0; color: #64748b; font-size: 14px;"><i class="icon-alert red-text"></i> <span class="red-text">1 P0 Blocker Active</span> <br/>Functional specifications, acceptance criteria, technical ownership, compliance mapping, and granular work breakdown structure (WBS).</p>
+    </div>
+    <div style="display: flex; gap: 12px; align-items: flex-start;">
+      <button class="btn btn-secondary"><i class="icon-import"></i> Import PRD / MD</button>
+      <button class="btn btn-secondary"><i class="icon-export"></i> Export Matrix</button>
+      <button class="btn btn-primary"><i class="icon-plus"></i> New Requirement</button>
+    </div>
+  </div>
+
+  <div class="metrics-row mt-4">
+    <div class="req-metric">
+      <div class="label">TOTAL REQUIREMENTS <i class="icon-check-circle" style="color:#0ea5e9;"></i></div>
+      <div class="value">24 <span class="sub">100% scoped</span></div>
+      <div class="footer"><span class="blue-text" style="color:#4f46e5;">18 Approved</span> • 4 In Review • 2 Draft</div>
+    </div>
+    
+    <div class="req-metric">
+      <div class="label">ACCEPTANCE PROGRESS</div>
+      <div class="value">72.4% <span class="trend up"><i class="icon-trending-up"></i> +8.2% sprint</span></div>
+      <div class="badge-top-right">84 / 116 PASS</div>
+      <div class="progress-bar"><div class="fill blue" style="width: 72.4%;"></div></div>
+    </div>
+    
+    <div class="req-metric">
+      <div class="label">COMPLIANCE COVERAGE <i class="icon-shield" style="color:#0ea5e9;"></i></div>
+      <div class="value">100% <span class="sub">Audit-Grade Trace</span></div>
+      <div class="tags mt-2">
+         <span class="tag">PCI-DSS</span> <span class="tag">SOC2-II</span> <span class="tag">ISO8583</span>
+      </div>
+    </div>
+    
+    <div class="req-metric danger">
+      <div class="label red-text">BLOCKER THREAT <i class="icon-alert" style="color:#dc2626;"></i></div>
+      <div class="value red-text">1 <span class="sub red-text">P0 Critical Blocker</span></div>
+      <div class="footer mt-2" style="display:flex; justify-content:space-between; align-items:center;">
+        <span>REQ-1042 Ingest Stall</span>
+        <a href="#" class="red-text" style="text-decoration:underline;">Inspect triage &rarr;</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="req-toolbar mt-4">
+    <div class="search-box">
+      <i class="icon-filter"></i> <input type="text" placeholder="Filter requirements...                                                       ⌘F" />
+    </div>
+    <select><option>Priority: All Priorities</option></select>
+    <select><option>Module: All Modules (5)</option></select>
+    <select><option>Status: All Statuses</option></select>
+    <select><option>Owner: All Leads</option></select>
+    <button class="btn-icon"><i class="icon-refresh"></i></button>
+  </div>
+  
+  <div class="bulk-actions" style="background:#e0e7ff; padding:12px 16px; display:flex; justify-content:space-between; border-radius:8px 8px 0 0; border:1px solid #c7d2fe; border-bottom:none;">
+    <div style="display:flex; gap:16px; align-items:center;">
+       <input type="checkbox" checked /> <strong style="color:#312e81; font-size:13px;">1 Selected</strong>
+       <button class="btn btn-text blue-text"><i class="icon-check"></i> Batch Approve</button>
+       <button class="btn btn-text blue-text"><i class="icon-users"></i> Assign Tech Lead</button>
+       <button class="btn btn-text blue-text"><i class="icon-export"></i> Export Spec Bundle</button>
+    </div>
+    <div style="font-size:12px; color:#4f46e5; display:flex; align-items:center; gap:8px;">
+       Density: Standard • Viewing 1-6 of 24 specifications
+    </div>
+  </div>
+
+  <div class="req-layout">
+    <div class="req-list">
+      <table class="req-table">
+        <thead>
+          <tr>
+            <th style="width: 30px;"><input type="checkbox" /></th>
+            <th>SPECIFICATION & ID</th>
+            <th>ARCHITECTURE MODULE</th>
+            <th>PRIORITY / STATE</th>
+            <th>LEAD OWNER</th>
+          </tr>
+        </thead>
+        <tbody>
+          <ng-container *ngFor="let req of requirements">
+            <tr [class.selected]="req.selected">
+              <td><input type="checkbox" [checked]="req.selected" /></td>
+              <td>
+                <div class="spec-id">
+                   <button class="btn-expand" *ngIf="req.expanded"><i class="icon-chevron-down"></i></button>
+                   <button class="btn-expand" *ngIf="!req.expanded"><i class="icon-chevron-right"></i></button>
+                   <div style="display:flex; flex-direction:column;">
+                      <span class="id blue-text">{{ req.id }}</span>
+                   </div>
+                   <div class="title-block">
+                     <div class="title">{{ req.title }}</div>
+                     <div class="desc">{{ req.desc }}</div>
+                   </div>
+                </div>
+              </td>
+              <td><span class="tag">{{ req.module }}</span></td>
+              <td>
+                <div class="priority" [ngClass]="req.priorityClass"><span class="dot"></span> {{ req.priority }}</div>
+                <div class="state" [ngClass]="req.stateClass">{{ req.state }}</div>
+              </td>
+              <td>
+                <div class="owner"><div class="avatar" [ngClass]="req.avatarClass">{{ req.ownerInitials }}</div> {{ req.owner }}</div>
+              </td>
+            </tr>
+            <tr *ngIf="req.expanded" class="nested-row">
+              <td colspan="5" class="nested-content">
+                 <div class="nested-header">NESTED WORK BREAKDOWN STRUCTURE (LINKED JIRA / GITHUB TASKS)</div>
+                 <div class="sub-task"><i class="icon-check-circle text-blue"></i> <a href="#" class="blue-text" style="font-weight:600;">TASK-3310</a> Dynamic partition rebalancing under 85k req/sec load spikes</div>
+                 <div class="sub-task"><i class="icon-alert-circle red-text"></i> <a href="#" class="blue-text" style="font-weight:600;">TASK-3312</a> Poison pill recovery & Dead Letter Queue (DLQ) persistent hooks</div>
+                 <div class="sub-task"><i class="icon-circle blue-text"></i> <a href="#" class="blue-text" style="font-weight:600;">TASK-3314</a> Kinesis fallback bridge & schema registry sync daemon</div>
+              </td>
+            </tr>
+          </ng-container>
+        </tbody>
+      </table>
+    </div>
+    
+    <div class="req-detail-panel">
+      <!-- Right panel detail view (REQ-1042) -->
+      <div class="card">
+         <div class="card-header">
+           <div class="doc-icon"><i class="icon-file-text"></i></div>
+           <div style="flex:1;">
+             <div class="label">REQ-1042</div>
+             <div class="title">High-throughput Kafka Ingestion</div>
+           </div>
+           <button class="btn-icon"><i class="icon-maximize"></i></button>
+           <button class="btn-icon"><i class="icon-x"></i></button>
+         </div>
+         
+         <div class="status-boxes mt-4">
+           <div class="box">
+             <div class="label">APPROVAL STATE</div>
+             <div class="val blue-text"><i class="icon-check"></i> Approved by Elena</div>
+           </div>
+           <div class="box danger">
+             <div class="label red-text">TRIAGE BLOCKER</div>
+             <div class="val red-text"><i class="icon-alert-triangle"></i> TASK-3312 Underway</div>
+           </div>
+         </div>
+         
+         <div class="spec-section mt-4">
+           <div class="sec-title">SPECIFICATION SCOPE <a href="#">Edit Spec</a></div>
+           <p>Establish a fault-tolerant Apache Kafka cluster across three AWS Availability Zones capable of consuming a sustained 120,000 tx/sec with 99.99th percentile end-to-end latency below 12 milliseconds. Requires exactly-once delivery guarantees (EOS) utilizing consumer group transaction coordinators.</p>
+         </div>
+         
+         <div class="spec-section mt-4">
+           <div class="sec-title">ACCEPTANCE CRITERIA (3/4 VERIFIED) <span class="badge float-right">75% DONE</span></div>
+           <div class="ac-item pass">
+             <i class="icon-check-square blue-text"></i> 
+             <div>
+               <strong>AC-1: End-to-end latency &lt;15ms at 100k events/sec</strong>
+               <div class="verify"><i class="icon-check-circle"></i> Verified via Locust bench run #482</div>
+             </div>
+           </div>
+           <div class="ac-item pass">
+             <i class="icon-check-square blue-text"></i> 
+             <div>
+               <strong>AC-2: Exactly-once delivery semantics enabled</strong>
+               <div class="verify"><i class="icon-check-circle"></i> Validated on idempotency transaction log</div>
+             </div>
+           </div>
+           <div class="ac-item fail">
+             <i class="icon-square"></i> 
+             <div>
+               <strong>AC-4: Automated DLQ routing after 3 retry failures</strong>
+               <div class="verify red-text"><i class="icon-alert-triangle"></i> Pending TASK-3312 fix (Deserialization exception)</div>
+             </div>
+           </div>
+           
+           <button class="btn btn-outline-dashed mt-2 w-100"><i class="icon-plus"></i> Add Acceptance Criterion</button>
+         </div>
+         
+         <div class="spec-section mt-4">
+           <div class="sec-title">TECHNICAL ARCHITECTURE DIAGRAM</div>
+           <div class="diagram-mock">
+             <div style="font-size:11px; text-align:right; color:#64748b; margin-bottom:8px;">Topology: 3 AZ Multi-Broker Ingestion</div>
+             <div style="border:1px solid #cbd5e1; border-radius:4px; padding:20px; text-align:center; background:#f8fafc;">
+               [ Diagram Mockup placeholder ] 
+             </div>
+           </div>
+         </div>
+      </div>
+    </div>
+  </div>
+</div>

@@ -1,0 +1,167 @@
+<div class="flex flex-col gap-5 text-slate-800">
+  @if (loading()) {
+    <div class="py-16 flex flex-col items-center gap-3 text-slate-400 text-sm"><i class="pi pi-spin pi-spinner text-2xl"></i> Loading plan…</div>
+  } @else if (loadError()) {
+    <div class="py-12 text-center text-sm text-red-600">{{ loadError() }} <button (click)="load()" class="ml-2 font-bold text-indigo-600 hover:underline">Retry</button></div>
+  } @else {
+
+  <!-- KPIs -->
+  <div class="grid grid-cols-4 gap-3">
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Timeline</div>
+      @if (kpis().elapsed != null) {
+        <div class="text-[14px] font-extrabold">{{ F.shortDate(project()!.startDate!) }} → {{ F.shortDate(project()!.endDate!) }}</div>
+        <div class="mt-1 h-1.5 bg-slate-100 rounded-full overflow-hidden"><div class="h-full bg-slate-400 rounded-full" [style.width.%]="kpis().elapsed"></div></div>
+        <div class="text-[11px] mt-1" [class]="kpis().daysLeft! < 0 ? 'text-red-600 font-bold' : 'text-slate-500'">{{ kpis().elapsed }}% elapsed · {{ kpis().daysLeft! < 0 ? -kpis().daysLeft! + ' days past the end date' : kpis().daysLeft + ' days left' }}</div>
+      } @else {
+        <div class="text-[13px] font-bold text-slate-400 mt-1">No start/end dates</div>
+        @if (auth.can('Projects', 'edit')) { <a [routerLink]="['/projects', project()?.id, 'edit']" class="text-[11px] font-bold text-indigo-600 hover:underline">Set them on the project →</a> }
+      }
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Work done</div>
+      <div class="text-2xl font-extrabold">{{ kpis().workPct }}%</div>
+      <div class="text-[11px] text-slate-500">{{ kpis().done }}/{{ kpis().total }} items · {{ kpis().scheduled }} on the plan</div>
+    </div>
+    <div class="bg-white border border-slate-200 rounded-xl p-3 shadow-sm">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Next milestone</div>
+      @if (kpis().next; as n) {
+        <div class="text-[14px] font-extrabold truncate">{{ n.name }}</div>
+        <div class="text-[11px] text-slate-500">{{ F.shortDate(n.targetDate) }} · <span class="px-1 rounded border text-[10px] font-bold" [class]="STATUS_CLASS[n.status]">{{ n.status }}</span></div>
+      } @else { <div class="text-[13px] font-bold text-slate-300 mt-1">None upcoming</div><a routerLink="../milestones" class="text-[11px] font-bold text-indigo-600 hover:underline">Milestones →</a> }
+    </div>
+    <div class="border rounded-xl p-3 shadow-sm" [class]="kpis().critical ? 'bg-red-50/50 border-red-200' : kpis().warnings ? 'bg-amber-50/50 border-amber-200' : 'bg-white border-slate-200'">
+      <div class="text-[9px] font-bold text-slate-400 uppercase tracking-widest">Schedule issues</div>
+      <div class="text-2xl font-extrabold" [class.text-red-700]="kpis().critical" [class.text-amber-700]="!kpis().critical && kpis().warnings">{{ kpis().critical + kpis().warnings }}</div>
+      <div class="text-[11px] text-slate-500">{{ kpis().critical }} critical · {{ kpis().warnings }} warnings</div>
+    </div>
+  </div>
+
+  <!-- Gantt -->
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+    <div class="px-4 py-2.5 border-b border-slate-100 flex items-center gap-3 flex-wrap text-[12px]">
+      <h2 class="text-[14px] font-extrabold m-0 mr-2">Plan</h2>
+      <div class="flex bg-slate-100 border border-slate-200 rounded-md p-0.5">
+        @for (s of ['week', 'month']; track s) {
+          <button (click)="scale.set($any(s))" class="px-2.5 py-1 rounded font-bold" [class]="scale() === s ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'">{{ s === 'week' ? 'Days' : 'Weeks' }}</button>
+        }
+      </div>
+      <label class="flex items-center gap-1 font-bold text-slate-500"><input type="checkbox" [ngModel]="showDone()" (ngModelChange)="showDone.set($event)"> Show done</label>
+      <div class="ml-auto flex items-center gap-3 text-[10px] font-bold text-slate-500">
+        <span><span class="inline-block w-3 h-2 rounded-sm bg-slate-400 mr-1"></span>To Do</span>
+        <span><span class="inline-block w-3 h-2 rounded-sm bg-indigo-500 mr-1"></span>In Progress</span>
+        <span><span class="inline-block w-3 h-2 rounded-sm bg-violet-500 mr-1"></span>In Review</span>
+        <span><span class="inline-block w-3 h-2 rounded-sm bg-red-500 mr-1"></span>Blocked</span>
+        <span><span class="inline-block w-3 h-2 rounded-sm bg-emerald-400 mr-1"></span>Done</span>
+        <span><i class="pi pi-flag text-[10px] text-indigo-600"></i> Milestone</span>
+        <span class="text-red-600">— dependency conflict</span>
+      </div>
+    </div>
+
+    @if (!rows().length) {
+      <div class="py-14 text-center">
+        <i class="pi pi-chart-bar text-3xl text-slate-300"></i>
+        <p class="text-[14px] font-bold text-slate-600 mt-2 mb-1">Nothing to plot yet</p>
+        <p class="text-[12px] text-slate-400 m-0">Give work items a start or due date, or add milestones, to build the plan.</p>
+        <div class="mt-3 flex justify-center gap-3 text-[12px] font-bold">
+          <a routerLink="../work-items" class="text-indigo-600 hover:underline">Work items →</a>
+          <a routerLink="../milestones" class="text-indigo-600 hover:underline">Milestones →</a>
+        </div>
+      </div>
+    } @else {
+    <div class="flex min-w-0">
+      <!-- labels -->
+      <div class="shrink-0 border-r border-slate-200" [style.width.px]="LABEL_W">
+        <div class="border-b border-slate-200 px-3 flex items-end pb-1 text-[10px] font-bold text-slate-400 uppercase" [style.height.px]="HEAD_H">Work item</div>
+        @for (r of rows(); track $index) {
+          @if (r.kind === 'group') {
+            <div class="px-3 flex items-center gap-2 bg-slate-50 border-b border-slate-100 text-[12px]" [style.height.px]="ROW_H">
+              @if (r.milestone; as m) {
+                <i class="pi pi-flag text-[11px] text-indigo-600"></i><span class="font-extrabold truncate">{{ m.name }}</span>
+                <span class="px-1 rounded border text-[9px] font-bold shrink-0" [class]="STATUS_CLASS[m.status]">{{ m.status }}</span>
+                <span class="ml-auto text-[10px] text-slate-400 shrink-0">{{ F.shortDate(m.targetDate) }}</span>
+              } @else { <span class="font-extrabold text-slate-500">No milestone</span><span class="ml-auto text-[10px] text-slate-400">{{ r.count }}</span> }
+            </div>
+          } @else {
+            <div class="px-3 flex items-center gap-2 border-b border-slate-50 text-[12px]" [style.height.px]="ROW_H">
+              <a [routerLink]="['/work-items/item', r.item.code]" class="font-mono text-[10px] font-bold text-slate-500 hover:text-indigo-600 shrink-0">{{ r.item.code }}</a>
+              <span class="truncate" [class.line-through]="r.item.status === 'Done'" [class.text-slate-400]="r.item.status === 'Done'" [title]="r.item.title">{{ r.item.title }}</span>
+              <span class="ml-auto text-[10px] text-slate-400 truncate max-w-[90px] shrink-0">{{ r.item.assigneeName || 'Unassigned' }}</span>
+            </div>
+          }
+        }
+      </div>
+
+      <!-- timeline -->
+      <div #scroller class="flex-1 min-w-0 overflow-x-auto">
+        <div class="relative" [style.width.px]="width()">
+          <!-- header -->
+          <div class="relative border-b border-slate-200" [style.height.px]="HEAD_H">
+            @for (mo of months(); track mo.x) {
+              <div class="absolute top-0 h-4 border-l border-slate-200 px-1 text-[10px] font-bold text-slate-500 truncate" [style.left.px]="mo.x" [style.width.px]="mo.w">{{ mo.label }}</div>
+            }
+            @for (t of ticks(); track t.x) {
+              <div class="absolute bottom-0 h-4 text-[9px] text-center" [class.text-slate-300]="t.weekend" [class.text-slate-400]="!t.weekend" [style.left.px]="t.x" [style.width.px]="scale() === 'week' ? dayPx() : 7 * dayPx()">{{ t.label }}</div>
+            }
+          </div>
+          <!-- body -->
+          <div class="relative" [style.height.px]="height()">
+            @for (w of weekends(); track w.x) { <div class="absolute top-0 bottom-0 bg-slate-50" [style.left.px]="w.x" [style.width.px]="dayPx()"></div> }
+            @for (r of rows(); track $index; let n = $index) {
+              @if (r.kind === 'group') { <div class="absolute left-0 right-0 bg-slate-50/80 border-b border-slate-100" [style.top.px]="n * ROW_H" [style.height.px]="ROW_H"></div> }
+              @else { <div class="absolute left-0 right-0 border-b border-slate-50" [style.top.px]="n * ROW_H" [style.height.px]="ROW_H"></div> }
+            }
+            @if (project()?.startDate) { <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-slate-300" [style.left.px]="x(project()!.startDate!)" title="Project start"></div> }
+            @if (project()?.endDate) { <div class="absolute top-0 bottom-0 border-l-2 border-dashed border-slate-400" [style.left.px]="x(project()!.endDate!) + dayPx()" [title]="'Project end ' + F.shortDate(project()!.endDate!)"></div> }
+            <div class="absolute top-0 bottom-0 border-l-2 border-indigo-500 z-10" [style.left.px]="x(today) + dayPx() / 2" title="Today"></div>
+
+            @for (r of rows(); track $index; let n = $index) {
+              @if (r.kind === 'group' && r.milestone; as m) {
+                <div class="absolute z-20 flex items-center" [style.top.px]="n * ROW_H + 7" [style.left.px]="x(m.targetDate) + dayPx() / 2 - 8" [title]="m.name + ' · ' + F.shortDate(m.targetDate) + ' · ' + m.status">
+                  <div class="w-4 h-4 rotate-45 border-2" [class]="m.status === 'Reached' ? 'bg-emerald-500 border-emerald-600' : m.status === 'Missed' ? 'bg-red-500 border-red-600' : m.status === 'At risk' ? 'bg-amber-400 border-amber-500' : 'bg-indigo-500 border-indigo-600'"></div>
+                </div>
+                <div class="absolute top-0 border-l border-dashed z-0" [class]="m.status === 'Missed' ? 'border-red-300' : 'border-indigo-200'" [style.left.px]="x(m.targetDate) + dayPx() / 2" [style.height.px]="height()"></div>
+              }
+              @if (r.kind === 'item' && r.bar; as b) {
+                <a [routerLink]="['/work-items/item', r.item.code]" class="absolute z-20 rounded overflow-hidden block hover:brightness-110" [title]="barTitle(r.item, b)"
+                   [class]="barClass(r.item) + (overdue(r.item) ? ' ring-2 ring-red-500 ring-offset-1' : '') + (b.noStart || b.noDue ? ' opacity-70 border border-dashed border-white' : '')"
+                   [style.top.px]="n * ROW_H + 8" [style.height.px]="ROW_H - 16" [style.left.px]="x(b.start)" [style.width.px]="(F.daysBetween(b.start, b.end) + 1) * dayPx() - 2">
+                  <div class="h-full bg-black/15" [style.width.%]="progress(r.item)"></div>
+                </a>
+              }
+            }
+            <svg class="absolute inset-0 z-30 pointer-events-none" [attr.width]="width()" [attr.height]="height()">
+              <defs>
+                <marker id="arr" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#64748b"></path></marker>
+                <marker id="arr-bad" markerWidth="6" markerHeight="6" refX="5" refY="3" orient="auto"><path d="M0,0 L6,3 L0,6 z" fill="#dc2626"></path></marker>
+              </defs>
+              @for (a of arrows(); track $index) {
+                <path [attr.d]="a.d" fill="none" [attr.stroke]="a.bad ? '#dc2626' : '#64748b'" stroke-width="1.5" [attr.marker-end]="a.bad ? 'url(#arr-bad)' : 'url(#arr)'"><title>{{ a.title }}</title></path>
+              }
+            </svg>
+          </div>
+        </div>
+      </div>
+    </div>
+    }
+    @if (unscheduled().length) {
+      <div class="px-4 py-2.5 border-t border-slate-100 text-[12px]">
+        <span class="font-bold text-slate-500">Not on the plan (no start or due date):</span>
+        @for (i of unscheduled(); track i.id) { <a [routerLink]="['/work-items/item', i.code]" class="ml-2 font-mono text-[11px] font-bold text-indigo-600 hover:underline" [title]="i.title">{{ i.code }}</a> }
+      </div>
+    }
+  </div>
+
+  <!-- Issues -->
+  <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
+    <div class="px-4 py-3 border-b border-slate-100"><h2 class="text-[14px] font-extrabold m-0">Schedule issues</h2></div>
+    @for (i of issues(); track $index) {
+      <div class="px-4 py-2 border-b last:border-b-0 border-slate-50 text-[12px] flex gap-3 items-start">
+        <i class="pi pi-exclamation-circle text-[12px] mt-0.5" [class]="issueClass(i.severity)"></i>
+        <div class="min-w-0"><div class="font-bold">@if (i.code) { <a [routerLink]="['/work-items/item', i.code]" class="hover:text-indigo-600">{{ i.title }}</a> } @else { {{ i.title }} }</div>
+          <div class="text-[11px] text-slate-500">{{ i.detail }}</div></div>
+      </div>
+    } @empty { <p class="px-4 py-5 text-center text-[12px] text-emerald-600 font-bold m-0"><i class="pi pi-check-circle"></i> No schedule issues.</p> }
+  </div>
+  }
+</div>

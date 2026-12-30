@@ -1,0 +1,246 @@
+<div class="portfolio-container">
+  <div class="portfolio-header">
+    <div class="breadcrumb">
+      Projects / <strong>Portfolio</strong>
+    </div>
+    <div class="actions">
+      <span class="sync-error" *ngIf="refreshError"><i class="pi pi-exclamation-circle"></i> {{ refreshError }}</span>
+      <span class="sync-status" *ngIf="loadedAt" [title]="'Last loaded ' + (loadedAt | date:'medium')">
+        Updated {{ syncedAgo }}
+      </span>
+      <button class="btn-refresh" (click)="refresh()" [disabled]="loading || refreshing" title="Reload projects" aria-label="Refresh">
+        <i class="pi pi-sync" [class.pi-spin]="loading || refreshing"></i>
+      </button>
+    </div>
+  </div>
+
+  <div class="portfolio-title-section">
+    <div>
+      <h1>Project Portfolio <span class="badge">{{ kpis.active }} Active</span> <span class="badge">{{ kpis.companies }} {{ kpis.companies === 1 ? 'Company' : 'Companies' }}</span></h1>
+      <p class="subtitle">Every project across your companies: {{ auth.seesBudgets() ? 'schedule, budget and teams' : 'schedule and teams' }}.</p>
+    </div>
+    <div class="title-actions">
+      <button class="btn btn-secondary" (click)="exportCsv()" [disabled]="loading || !visibleProjects.length"
+              [title]="filtersActive || activeTab !== 'all' ? 'Exports the ' + visibleProjects.length + ' filtered project(s)' : 'Exports all projects'">
+        <i class="pi pi-download"></i> Export CSV<ng-container *ngIf="filtersActive || activeTab !== 'all'"> ({{ visibleProjects.length }})</ng-container>
+      </button>
+      @if (auth.can('Projects', 'create')) { <button class="btn btn-primary" routerLink="create"><i class="pi pi-plus"></i> New Project</button> }
+    </div>
+  </div>
+
+  <div class="metrics-dashboard" [class.four]="!auth.seesBudgets()">
+    <div class="metric-card">
+      <div class="metric-header">
+        <span class="label">PROJECTS</span>
+        <i class="pi pi-folder text-slate-400"></i>
+      </div>
+      <div class="metric-value">{{ kpis.active }} <span class="sub-value">Active</span></div>
+      <div class="metric-footer">{{ kpis.onTrack }} On Schedule · {{ kpis.pastDue }} Past Due · {{ kpis.drafts }} Draft</div>
+      <div class="progress-bar-segment">
+        <div class="segment success" [style.width.%]="pct(kpis.onTrack, kpis.total)"></div>
+        <div class="segment critical" [style.width.%]="pct(kpis.pastDue, kpis.total)"></div>
+        <div class="segment draft" [style.width.%]="pct(kpis.drafts, kpis.total)"></div>
+      </div>
+    </div>
+
+    @if (auth.seesBudgets()) {
+    <div class="metric-card">
+      <div class="metric-header">
+        <span class="label">COMMITTED BUDGET</span>
+        <i class="pi pi-wallet text-slate-400"></i>
+      </div>
+      <div class="metric-value">{{ kpis.committedBudget | currency:'USD':'symbol':'1.0-0' }}</div>
+      <div class="metric-footer">
+        {{ kpis.spent | currency:'USD':'symbol':'1.0-0' }} spent<ng-container *ngIf="kpis.committedBudget"> ({{ pct(kpis.spent, kpis.committedBudget) | number:'1.0-1' }}%)</ng-container>
+        <ng-container *ngIf="kpis.overBudget"> · <span class="critical-text">{{ kpis.overBudget }} over budget</span></ng-container>
+        <ng-container *ngIf="kpis.draftBudget"> · +{{ kpis.draftBudget | currency:'USD':'symbol':'1.0-0' }} in drafts</ng-container>
+      </div>
+      <div class="progress-bar">
+        <div class="fill" [style.width.%]="pct(kpis.spent, kpis.committedBudget) > 100 ? 100 : pct(kpis.spent, kpis.committedBudget)"
+             [class.critical]="kpis.spent > kpis.committedBudget"></div>
+      </div>
+    </div>
+    }
+
+    <div class="metric-card" [class.warning-card]="kpis.pastDue > 0">
+      <div class="metric-header">
+        <span class="label">SCHEDULE HEALTH</span>
+        <i class="pi" [ngClass]="kpis.pastDue ? 'pi-exclamation-triangle text-amber-500' : 'pi-calendar text-slate-400'"></i>
+      </div>
+      <div class="metric-value" [class.warning-text]="kpis.pastDue > 0">
+        {{ kpis.scheduleHealthPct != null ? (kpis.scheduleHealthPct | number:'1.0-1') + '%' : '—' }}
+      </div>
+      <div class="metric-footer">
+        <ng-container *ngIf="kpis.scheduled; else noSched">{{ kpis.scheduled - kpis.pastDue }} of {{ kpis.scheduled }} scheduled on time · {{ kpis.dueSoon }} due in 30d</ng-container>
+        <ng-template #noSched>No active projects with dates</ng-template>
+        <ng-container *ngIf="kpis.unscheduled"> · {{ kpis.unscheduled }} unscheduled</ng-container>
+      </div>
+      <div class="progress-bar" [class.warning-bar]="kpis.pastDue > 0">
+        <div class="fill" [style.width.%]="kpis.scheduleHealthPct ?? 0"></div>
+      </div>
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-header">
+        <span class="label">LATE &amp; BLOCKED WORK</span>
+        <i class="pi pi-clock text-slate-400"></i>
+      </div>
+      @if (attention; as a) {
+        <div class="metric-value">
+          <span [class.critical-text]="a.late">{{ a.late }}</span> <span class="sub-value">late</span>
+          <span [class.critical-text]="a.blocked">{{ a.blocked }}</span> <span class="sub-value">blocked</span>
+        </div>
+        <div class="metric-footer">
+          @if (a.projects.length) { of {{ a.open }} open work {{ a.open === 1 ? 'item' : 'items' }}, in {{ a.projects.length }} {{ a.projects.length === 1 ? 'project' : 'projects' }} }
+          @else if (a.open) { {{ a.open }} open work {{ a.open === 1 ? 'item' : 'items' }}, all on track }
+          @else { No open work items }
+        </div>
+        @for (p of a.projects.slice(0, 3); track p.id) {
+          <a class="worst" [routerLink]="['/projects', p.code, 'work-items']" [title]="p.name + ': ' + p.n + ' late or blocked'"><span>{{ p.name }}</span><strong>{{ p.n }}</strong></a>
+        }
+      } @else {
+        <div class="metric-value muted">—</div>
+        @if (!loading) { <div class="metric-footer">Couldn't load work items</div> }
+      }
+    </div>
+
+    <div class="metric-card">
+      <div class="metric-header">
+        <span class="label">RISKS</span>
+        <i class="pi pi-exclamation-circle text-slate-400"></i>
+      </div>
+      <div class="metric-value" [class.muted]="!riskTotals.open">{{ riskTotals.open }} <span class="text-[13px] font-semibold text-slate-400">open</span></div>
+      <div class="metric-footer">
+        @if (riskTotals.high) { <span class="text-red-600 font-semibold">{{ riskTotals.high }} high-exposure</span> across {{ riskTotals.projectsWithHigh }} {{ riskTotals.projectsWithHigh === 1 ? 'project' : 'projects' }} }
+        @else if (riskTotals.open) { None high-exposure · active projects' risk registers }
+        @else { No open risks on active projects }
+      </div>
+    </div>
+  </div>
+
+  <div class="portfolio-controls">
+    <div class="tabs">
+      <button class="tab" [class.active]="activeTab === 'all'" (click)="setTab('all')">All Projects <span class="count" [class.outline]="activeTab !== 'all'">{{ projects.length }}</span></button>
+      <button class="tab" [class.active]="activeTab === 'past-due'" (click)="setTab('past-due')"><span class="dot critical"></span> Past Due <span class="count" [class.outline]="activeTab !== 'past-due'">{{ kpis.pastDue }}</span></button>
+      <button class="tab" [class.active]="activeTab === 'tier1'" (click)="setTab('tier1')">Tier-1 Strategic <span class="count" [class.outline]="activeTab !== 'tier1'">{{ tier1Count }}</span></button>
+    </div>
+  </div>
+
+  <div class="table-filters">
+    <div class="search-input">
+      <i class="pi pi-search"></i>
+      <input #searchBox type="search" [ngModel]="search" (ngModelChange)="search = $event; syncUrl(true)" placeholder="Search projects by name, code, company, sponsor, team, or tag..." aria-label="Search projects" />
+      <i *ngIf="search" class="pi pi-times clear-search" (click)="search = ''; syncUrl(); searchBox.focus()" title="Clear search"></i>
+      <span *ngIf="!search" class="shortcut">{{ isMac ? '⌘F' : 'Ctrl+F' }}</span>
+    </div>
+    <select [ngModel]="filterCompany" (ngModelChange)="filterCompany = $event; syncUrl()" [class.set]="filterCompany" aria-label="Filter by company">
+      <option value="">Company: All</option>
+      <option *ngFor="let c of companyOptions" [value]="c.id">{{ c.name }}</option>
+      <option *ngIf="hasNoCompany" value="__none">No company</option>
+    </select>
+    <select [ngModel]="filterHealth" (ngModelChange)="filterHealth = $event; syncUrl()" [class.set]="filterHealth" aria-label="Filter by health">
+      <option value="">Health: All</option>
+      <option *ngFor="let h of healthOptions" [value]="h">{{ h }}</option>
+    </select>
+    <select [ngModel]="filterTier" (ngModelChange)="filterTier = $event; syncUrl()" [class.set]="filterTier" aria-label="Filter by tier">
+      <option value="">Tier: All</option>
+      <option *ngFor="let t of tierOptions" [value]="t.v">{{ t.l }}</option>
+    </select>
+    <select [ngModel]="filterMethodology" (ngModelChange)="filterMethodology = $event; syncUrl()" [class.set]="filterMethodology" aria-label="Filter by methodology">
+      <option value="">Methodology: All</option>
+      <option *ngFor="let m of methodologyOptions" [value]="m">{{ m }}</option>
+    </select>
+    <button class="btn-clear" (click)="clearFilters()" [disabled]="!filtersActive" title="Clear all filters">
+      <i class="pi pi-filter-slash"></i> Clear
+    </button>
+  </div>
+
+  <table class="portfolio-table">
+    <thead>
+      <tr>
+        <th>PROJECT NAME & CODE</th>
+        <th>OPERATING ENTITY</th>
+        <th>TIER & TECH DOMAIN</th>
+        <th>DELIVERY HEALTH</th>
+        <th>MILESTONE TARGET & PACING</th>
+        @if (auth.seesBudgets()) { <th>BUDGET BURN / CAPEX</th> }
+        <th>TEAMS & PEOPLE</th>
+        <th>RISK INDEX</th>
+      </tr>
+    </thead>
+    <tbody>
+      <tr *ngIf="loading"><td [attr.colspan]="auth.seesBudgets() ? 8 : 7" class="table-state"><i class="pi pi-spin pi-spinner"></i> Loading projects…</td></tr>
+      <tr *ngIf="!loading && loadError"><td [attr.colspan]="auth.seesBudgets() ? 8 : 7" class="table-state error"><i class="pi pi-exclamation-circle"></i> {{ loadError }}</td></tr>
+      <tr *ngIf="!loading && !loadError && !projects.length">
+        <td [attr.colspan]="auth.seesBudgets() ? 8 : 7" class="table-state">
+          No projects yet. @if (auth.can('Projects', 'create')) { <a routerLink="create" class="state-link">Create your first project</a> }
+        </td>
+      </tr>
+      <tr *ngIf="!loading && !loadError && projects.length && !visibleProjects.length">
+        <td [attr.colspan]="auth.seesBudgets() ? 8 : 7" class="table-state">
+          No projects match {{ filtersActive ? 'these filters' : 'this tab' }}.
+          <a *ngIf="filtersActive" class="state-link" (click)="clearFilters()">Clear filters</a>
+        </td>
+      </tr>
+      <tr *ngFor="let project of visibleProjects">
+        <td>
+          <a [routerLink]="['/projects', project.id]" class="project-link" style="text-decoration: none; display: block; cursor: pointer;">
+            <div class="project-name-cell">
+              <div class="avatar" [class]="project.code.toLowerCase()">{{ project.code }}</div>
+              <div>
+                <div class="name">{{ project.name }}</div>
+                <div class="id">#{{ project.id }}</div>
+              </div>
+            </div>
+          </a>
+        </td>
+        <td>
+          <div class="entity-name">{{ project.entity }}</div>
+          <div class="entity-location">{{ project.location }}</div>
+        </td>
+        <td>
+          <span class="badge badge-tier">{{ project.tier }}</span>
+          <div class="domain">{{ project.domain }}</div>
+        </td>
+        <td>
+          <span class="badge-status" [ngClass]="project.healthClass">{{ project.health }}</span>
+        </td>
+        <td>
+          <div class="target-name">{{ project.target }}</div>
+          <div class="target-date" [ngClass]="{'delayed': project.targetDate.includes('delay'), 'completed': project.targetDate.includes('Completed')}">
+            {{ project.targetDate }}
+          </div>
+        </td>
+        @if (auth.seesBudgets()) {
+        <td>
+          <div class="budget-spent" [class.over]="project.budgetLevel === 'over' || project.budgetLevel === 'alert'">
+            {{ project.budgetSpent | currency:'USD':'symbol':'1.0-0' }} spent
+            <span class="percentage" *ngIf="project.budgetPct != null">{{ project.budgetPct | number:'1.0-0' }}%</span>
+            <i *ngIf="project.budgetLevel === 'alert'" class="pi pi-exclamation-triangle overrun-icon" title="Overrun alert threshold exceeded"></i>
+          </div>
+          <div class="budget-progress" *ngIf="project.budgetPct != null">
+             <div class="fill" [style.width.%]="project.budgetPercentage > 100 ? 100 : project.budgetPercentage"
+                  [ngClass]="{'critical': project.budgetLevel === 'over' || project.budgetLevel === 'alert', 'warning': project.budgetLevel === 'warning'}"></div>
+          </div>
+          <div class="budget-allocated">{{ project.budgetAllocated ? 'Budget: ' + (project.budgetAllocated | currency:'USD':'symbol':'1.0-0') : 'No budget set' }}</div>
+        </td>
+        }
+        <td>
+          <div class="pod-name">{{ project.pod }}</div>
+          @if (project.people != null) { <div class="ftes"><i class="pi pi-users text-slate-400 text-xs"></i> {{ project.people }} {{ project.people === 1 ? 'person' : 'people' }}</div> }
+        </td>
+        <td>
+          <div class="risk-index" [ngClass]="project.riskLevel.toLowerCase()">
+            <i class="pi pi-exclamation-circle" *ngIf="project.riskLevel === 'High'"></i>
+            <i class="pi pi-check-circle" *ngIf="project.riskLevel === 'Low'"></i>
+            {{ project.riskLevel === 'None' ? 'No open risks' : project.riskLevel }}@if (project.riskOpen) { <span class="text-slate-400 font-normal"> · {{ project.riskOpen }} open</span> }
+          </div>
+        </td>
+      </tr>
+    </tbody>
+  </table>
+  
+  <div class="pagination" *ngIf="!loading && projects.length">
+    <div class="showing">Showing <strong>{{ visibleProjects.length }}</strong> of <strong>{{ projects.length }}</strong> project{{ projects.length === 1 ? '' : 's' }}</div>
+  </div>
+</div>

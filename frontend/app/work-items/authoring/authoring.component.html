@@ -1,0 +1,197 @@
+<div class="au">
+  <div class="head">
+    <div>
+      <h1>Author work items</h1>
+      <p class="sub">Write one detailed work item, or break a requirement down into many at once, with its acceptance criteria and the assignee's load in view.</p>
+    </div>
+    <div class="seg" role="tablist" aria-label="Mode">
+      <button [class.on]="mode() === 'single'" (click)="mode.set('single'); error.set(null)">Single item</button>
+      <button [class.on]="mode() === 'batch'" (click)="mode.set('batch'); error.set(null)">Rapid breakdown</button>
+    </div>
+  </div>
+
+  <div class="state" *ngIf="loading()"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+  <div class="state error" *ngIf="!loading() && loadError()"><i class="pi pi-exclamation-circle"></i> {{ loadError() }}</div>
+  <div class="state" *ngIf="!loading() && !loadError() && !projects().length">
+    You need a project first. <a routerLink="/projects/create">Create a project</a>
+  </div>
+
+  <div class="layout" *ngIf="!loading() && !loadError() && projects().length">
+    <div class="main">
+      <div class="ok" *ngIf="notice()"><i class="pi pi-check-circle"></i> {{ notice() }} <i class="pi pi-times close" (click)="notice.set(null)"></i></div>
+      <div class="alert" *ngIf="error()"><i class="pi pi-exclamation-circle"></i> {{ error() }}</div>
+
+      <!-- placement (shared) -->
+      <section class="panel">
+        <h3><span class="step">1</span> Where it belongs</h3>
+        <div class="row2">
+          <label class="field"><span>Project <span class="req">*</span></span>
+            <select [ngModel]="projectId()" (ngModelChange)="setProject($event)" [class.invalid]="projectError()">
+              <option [ngValue]="null" disabled>Select a project</option>
+              <option *ngFor="let p of projects()" [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option>
+            </select>
+            <span class="err" *ngIf="projectError()">{{ projectError() }}</span>
+          </label>
+          <label class="field">Requirement
+            <select [ngModel]="requirementId()" (ngModelChange)="requirementId.set($event)" [disabled]="!projectId()">
+              <option [ngValue]="null">{{ !projectId() ? 'Pick a project first' : projectRequirements().length ? 'None' : 'No requirements in this project' }}</option>
+              <option *ngFor="let r of projectRequirements()" [ngValue]="r.id">{{ r.code }} · {{ r.title }} ({{ r.status }})</option>
+            </select>
+          </label>
+        </div>
+        <div class="row3">
+          <label class="field">Type
+            <select [ngModel]="type()" (ngModelChange)="type.set($event)"><option *ngFor="let t of types()" [ngValue]="t">{{ t }}</option></select>
+          </label>
+          <label class="field">Priority
+            <select [ngModel]="priority()" (ngModelChange)="priority.set($event)"><option *ngFor="let p of priorities" [ngValue]="p.value">{{ p.label }}</option></select>
+          </label>
+          <label class="field">Assignee
+            <select [ngModel]="assigneeId()" (ngModelChange)="assigneeId.set($event)">
+              <option [ngValue]="null">Unassigned</option>
+              <option *ngFor="let u of users()" [ngValue]="u.id">{{ u.name }}</option>
+            </select>
+          </label>
+        </div>
+        <p class="hint" *ngIf="mode() === 'batch'">These apply to every item in the breakdown.</p>
+      </section>
+
+      <!-- single item -->
+      <ng-container *ngIf="mode() === 'single'">
+        <section class="panel">
+          <h3><span class="step">2</span> What needs doing</h3>
+          <label class="field"><span>Title <span class="req">*</span></span>
+            <input type="text" maxlength="200" [ngModel]="title()" (ngModelChange)="title.set($event)" [class.invalid]="titleError()"
+                   placeholder="e.g. Validate HMAC signatures on incoming webhooks" />
+            <span class="err" *ngIf="titleError()">{{ titleError() }}</span>
+          </label>
+          <div class="field">
+            <label for="wi-desc">Description</label>
+            <app-markdown-editor inputId="wi-desc" [ngModel]="description()" (ngModelChange)="description.set($event)"
+                                 placeholder="Context, approach, links, edge cases… Markdown is supported."></app-markdown-editor>
+            <span class="count">{{ description().length }} characters</span>
+          </div>
+        </section>
+
+        <section class="panel">
+          <h3><span class="step">3</span> Plan</h3>
+          <div class="row4">
+            <label class="field">Status
+              <select [ngModel]="status()" (ngModelChange)="status.set($event)"><option *ngFor="let s of statuses" [ngValue]="s">{{ s }}</option></select>
+            </label>
+            <label class="field">Estimate (h)
+              <input type="number" min="0" step="0.5" [ngModel]="estimate()" (ngModelChange)="estimate.set($event)" [class.invalid]="estimateError()" placeholder="—" />
+            </label>
+            <label class="field">Start
+              <input type="date" [ngModel]="startDate()" (ngModelChange)="startDate.set($event)" [max]="dueDate() || null" />
+            </label>
+            <label class="field">Due
+              <input type="date" [ngModel]="dueDate()" (ngModelChange)="dueDate.set($event)" [min]="startDate() || null" [class.invalid]="datesError()" />
+            </label>
+          </div>
+          <span class="err" *ngIf="estimateError()">{{ estimateError() }}</span>
+          <span class="err" *ngIf="datesError()">{{ datesError() }}</span>
+          <div class="hint">No estimate yet? Leave it blank and size it with the team on the <a routerLink="../estimation">Estimation</a> page.</div>
+
+          <div class="blockers">
+            <div class="flabel">Blocked by</div>
+            <div class="chips">
+              <span class="chip" *ngFor="let b of blockers()"><strong>{{ b.code }}</strong> {{ b.title }}
+                <i class="pi pi-times" (click)="removeBlocker(b.id!)" title="Remove"></i></span>
+              <span class="muted" *ngIf="!blockers().length">Nothing. It can start straight away.</span>
+            </div>
+            <div class="pick" *ngIf="projectId()">
+              <select [ngModel]="blockerPick()" (ngModelChange)="blockerPick.set($event)" aria-label="Add blocker">
+                <option [ngValue]="null">Add a work item this depends on…</option>
+                <option *ngFor="let o of blockerOptions()" [ngValue]="o.id">{{ o.code }} · {{ o.title }} ({{ o.status }})</option>
+              </select>
+              <button class="btn" (click)="addBlocker()" [disabled]="!blockerPick()"><i class="pi pi-plus"></i></button>
+            </div>
+          </div>
+        </section>
+
+        <div class="actions">
+          <a class="btn ghost" routerLink="../list">Cancel</a>
+          <span class="spacer"></span>
+          <button class="btn" (click)="createSingle('another')" [disabled]="saving()">Create &amp; add another</button>
+          <button class="btn primary" (click)="createSingle('open')" [disabled]="saving()">
+            <i class="pi" [ngClass]="saving() ? 'pi-spin pi-spinner' : 'pi-check'"></i> Create &amp; open</button>
+        </div>
+      </ng-container>
+
+      <!-- batch -->
+      <ng-container *ngIf="mode() === 'batch'">
+        <section class="panel">
+          <h3><span class="step">2</span> One work item per line</h3>
+          <textarea class="batch" rows="10" [ngModel]="batchText()" (ngModelChange)="batchText.set($event)"
+                    placeholder="- Design the retry policy 4h&#10;- Implement dead-letter routing 8h&#10;- Add signature validation (6h)&#10;- Load test at 250k RPS"></textarea>
+          <div class="hint">Bullets and numbering are ignored. End a line with an estimate like <code>8h</code> to set its hours.</div>
+
+          <table *ngIf="rows().length">
+            <thead><tr><th class="ln">#</th><th>Title</th><th class="num">Estimate</th><th></th></tr></thead>
+            <tbody>
+              <tr *ngFor="let r of rows()" [class.bad]="r.problem">
+                <td class="ln">{{ r.line }}</td>
+                <td>{{ r.title || '—' }}</td>
+                <td class="num">{{ r.estimateHours | hm:'—' }}</td>
+                <td class="prob">{{ r.problem }}</td>
+              </tr>
+            </tbody>
+            <tfoot><tr><td></td><td><strong>{{ rows().length }}</strong> item{{ rows().length === 1 ? '' : 's' }}<span class="red" *ngIf="rowProblems()"> · {{ rowProblems() }} to fix</span></td>
+              <td class="num"><strong>{{ batchHours() | hm }}</strong></td><td></td></tr></tfoot>
+          </table>
+        </section>
+
+        <div class="actions">
+          <a class="btn ghost" routerLink="../list">Cancel</a>
+          <span class="spacer"></span>
+          <button class="btn primary" (click)="createBatch()" [disabled]="saving() || !rows().length || rowProblems() > 0">
+            <i class="pi" [ngClass]="saving() ? 'pi-spin pi-spinner' : 'pi-check'"></i>
+            Create {{ rows().length || '' }} work item{{ rows().length === 1 ? '' : 's' }}</button>
+        </div>
+      </ng-container>
+
+      <section class="panel" *ngIf="created().length">
+        <h3>Created this session <span class="n">{{ created().length }}</span></h3>
+        <ul class="made">
+          <li *ngFor="let w of created()"><a [routerLink]="['/work-items/item', w.code]">{{ w.code }}</a> {{ w.title }}
+            <span class="muted">{{ w.estimateHours | hm:'' }}</span></li>
+        </ul>
+      </section>
+    </div>
+
+    <!-- context -->
+    <aside class="side">
+      <section class="panel" *ngIf="requirement() as r; else noReq">
+        <h3>Requirement <a [routerLink]="['/requirements', r.code]">{{ r.code }}</a></h3>
+        <p class="rt">{{ r.title }} <span class="tag">{{ r.status }}</span></p>
+        <div class="flabel">Acceptance criteria</div>
+        <ol class="ac" *ngIf="criteriaOf(r).length">
+          <li *ngFor="let c of criteriaOf(r)" [class.done]="c.verified"><i class="pi" [ngClass]="c.verified ? 'pi-check-circle' : 'pi-circle'"></i> {{ c.text }}</li>
+        </ol>
+        <p class="muted" *ngIf="!criteriaOf(r).length">None yet.</p>
+        <div class="flabel">Already broken down into <span class="n">{{ siblings().length }}</span></div>
+        <ul class="sib" *ngIf="siblings().length">
+          <li *ngFor="let w of siblings()"><a [routerLink]="['/work-items/item', w.code]">{{ w.code }}</a>
+            <span class="t">{{ w.title }}</span><span class="st" [ngClass]="statusClass(w.status)">{{ w.status }}</span></li>
+        </ul>
+        <p class="muted" *ngIf="!siblings().length">No work items yet. This will be the first.</p>
+      </section>
+      <ng-template #noReq>
+        <section class="panel muted-panel">
+          <h3>Requirement</h3>
+          <p class="muted">Link a requirement to see its acceptance criteria and the work already planned for it.</p>
+        </section>
+      </ng-template>
+
+      <section class="panel" *ngIf="load() as l">
+        <h3>{{ l.name }}'s open load</h3>
+        <div class="load">
+          <div><span class="big">{{ l.items }}</span> {{ l.items === 1 ? 'item' : 'items' }} · {{ l.hours | hm }} now</div>
+          <div class="after"><i class="pi pi-arrow-right"></i> <span class="big">{{ l.afterItems }}</span> {{ l.afterItems === 1 ? 'item' : 'items' }} · {{ l.afterHours | hm }} after</div>
+        </div>
+        <a class="link" routerLink="../bulk-assign">Compare everyone's load</a>
+      </section>
+    </aside>
+  </div>
+</div>

@@ -1,0 +1,374 @@
+<div class="ci">
+  <div class="crumbs"><a routerLink="/requirements">Requirements</a> / <strong>Import test cases</strong></div>
+
+  <div class="head">
+    <div>
+      <h1><i class="pi pi-file-import"></i> Import test cases &amp; use cases</h1>
+      <p class="sub">Upload a test case sheet or use case document. You get proposed requirements, each broken down into work items.
+        Assign the work, then create everything at once. Team members see their items in My Work and log time against them.</p>
+    </div>
+    @if (drafts().length || file()) {
+      <button class="btn ghost" type="button" (click)="startOver()"><i class="pi pi-refresh"></i> Start over</button>
+    }
+  </div>
+
+  @if (!allowed()) {
+    <section class="panel denied">
+      <h3><i class="pi pi-lock"></i> Only team leads and administrators can import test cases</h3>
+      <p class="hint">Importing creates requirements and assigns work to people, so it needs a role with <strong>Assign</strong> on
+        <strong>Work Items</strong> (for example <em>Team Lead</em>) or an administrator role.
+        @if (auth.user()?.roles?.length && auth.user()!.roles.length > 1) { If you hold such a role, switch to it under <em>Acting as</em> in the sidebar. }
+        @else { Ask an administrator to give you the Team Lead role. }</p>
+      <a class="btn ghost sm" routerLink="/requirements"><i class="pi pi-arrow-left"></i> Back to requirements</a>
+    </section>
+  } @else if (loading()) {
+    <div class="state"><i class="pi pi-spin pi-spinner"></i> Loading…</div>
+  } @else {
+
+  <!-- ============ Created ============ -->
+  @if (created().length) {
+    <section class="panel created">
+      <h3><i class="pi pi-check-circle"></i> Created {{ created().length }} requirement{{ created().length === 1 ? '' : 's' }}
+        and {{ createdItems() }} work item{{ createdItems() === 1 ? '' : 's' }}</h3>
+      <ul>
+        @for (c of created(); track c.requirement.id) {
+          <li><a [routerLink]="['/requirements', c.requirement.code]">{{ c.requirement.code }}</a> {{ c.requirement.title }}
+            <span class="muted">· {{ c.workItems.length }} work item{{ c.workItems.length === 1 ? '' : 's' }}</span></li>
+        }
+      </ul>
+      <div class="who">
+        @for (p of createdByPerson(); track p[0]) { <span class="chip" [class.warn]="p[0] === 'Unassigned'">{{ p[0] }} · {{ p[1] }}</span> }
+      </div>
+      <div class="next">
+        <a class="btn ghost sm" routerLink="/work-items/bulk-assign" [queryParams]="{ project: projectCode() }"><i class="pi pi-users"></i> Reassign in Bulk Assign</a>
+        <a class="btn ghost sm" routerLink="/work-items/list" [queryParams]="{ project: projectCode() }"><i class="pi pi-list"></i> Work items</a>
+        <span class="hint">Assignees log time from <strong>My Work</strong>, the work item page, or their weekly timesheet.</span>
+      </div>
+    </section>
+  }
+
+  <!-- ============ 1. Source ============ -->
+  <section class="panel">
+    <h3><span class="step">1</span> Source</h3>
+    <div class="src">
+      <div class="src-left">
+        <label class="field">
+          <span>Project <span class="req">*</span></span>
+          <select [ngModel]="projectId()" (ngModelChange)="setProject($event)" name="project">
+            <option [ngValue]="null" disabled>{{ projects().length ? 'Select a project' : 'No projects yet' }}</option>
+            @for (p of projects(); track p.id) { <option [ngValue]="p.id">{{ p.name }} ({{ p.code }})</option> }
+          </select>
+          @if (!projects().length) { <small class="hint"><a routerLink="/projects/create">Create a project</a> first.</small> }
+        </label>
+
+        <div class="drop" [class.over]="dragOver()" (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
+          @if (reading()) {
+            <i class="pi pi-spin pi-spinner"></i><div>Reading…</div>
+          } @else if (file(); as f) {
+            <i class="pi" [ngClass]="f.kind === 'table' ? 'pi-table' : 'pi-file'"></i>
+            <div class="fname">{{ f.name }}</div>
+            <div class="muted">
+              @if (table(); as t) { {{ t.data.length }} row{{ t.data.length === 1 ? '' : 's' }} · {{ t.header.length }} columns }
+              @else { {{ text().length | number }} characters }
+            </div>
+            <div class="row-actions">
+              <label class="link">Choose another<input type="file" (change)="onPicked($event)" [attr.accept]="accept" /></label>
+              <button class="link" type="button" (click)="clearFile()">Remove</button>
+            </div>
+          } @else {
+            <i class="pi pi-cloud-upload"></i>
+            <div><label class="link">Choose a file<input type="file" (change)="onPicked($event)" [attr.accept]="accept" /></label> or drop it here</div>
+            <div class="muted">Excel (.xlsx), CSV, Word (.docx), text or Markdown · up to 15 MB</div>
+          }
+        </div>
+        @if (fileError()) { <div class="alert"><i class="pi pi-exclamation-circle"></i> {{ fileError() }}</div> }
+        @if (!file()) {
+          <label class="field paste">
+            <span>…or paste use cases / test cases</span>
+            <textarea rows="6" [ngModel]="text()" (ngModelChange)="setText($event)" name="paste" spellcheck="false"
+                      placeholder="UC-01 Customer resets password&#10;Actor: registered customer&#10;Main flow: 1. Clicks 'Forgot password' 2. Gets an email link valid for 30 minutes…"></textarea>
+          </label>
+        }
+      </div>
+
+      <div class="src-right">
+        <div class="field">
+          <span>How to generate</span>
+          <div class="modes">
+            <label class="mode" [class.on]="mode() === 'ai'" [class.off]="!status()?.configured">
+              <input type="radio" name="mode" [checked]="mode() === 'ai'" [disabled]="!status()?.configured" (change)="mode.set('ai')" />
+              <div><strong><i class="pi pi-sparkles"></i> With AI</strong>
+                <small>Claude groups cases by capability, writes acceptance criteria from expected results, and breaks each requirement into
+                  build and test tasks with estimates. Works with any format.</small>
+                @if (!status()?.configured) {
+                  <small class="warn">Not set up: add a provider in <a routerLink="/administration/ai-providers">Administration → AI Providers</a>.</small>
+                }
+              </div>
+            </label>
+            <label class="mode" [class.on]="mode() === 'group'" [class.off]="!table()">
+              <input type="radio" name="mode" [checked]="mode() === 'group'" (change)="mode.set('group')" />
+              <div><strong><i class="pi pi-objects-column"></i> Group by column</strong>
+                <small>No AI. One requirement per module/feature value; expected results become acceptance criteria. Spreadsheets only.</small>
+              </div>
+            </label>
+          </div>
+        </div>
+
+        @if (table(); as t) {
+          @if (file()!.sheets.length > 1) {
+            <label class="field inline">
+              <span>Sheet</span>
+              <select [ngModel]="sheet()" (ngModelChange)="pickSheet($event)" name="sheet">
+                @for (s of file()!.sheets; track $index) { <option [ngValue]="$index">{{ s.name }}</option> }
+              </select>
+            </label>
+          }
+          @if (mode() === 'group') {
+            <div class="map">
+              <label class="field"><span>Group into requirements by</span>
+                <select [ngModel]="cols().group" (ngModelChange)="setCol('group', $event)" name="cg">
+                  <option [ngValue]="-1">(one requirement for the file)</option>
+                  @for (h of t.header; track $index) { <option [ngValue]="$index">{{ h }}</option> }
+                </select></label>
+              <label class="field"><span>Case title</span>
+                <select [ngModel]="cols().title" (ngModelChange)="setCol('title', $event)" name="ct">
+                  <option [ngValue]="-1">(none)</option>
+                  @for (h of t.header; track $index) { <option [ngValue]="$index">{{ h }}</option> }
+                </select></label>
+              <label class="field"><span>Case ID</span>
+                <select [ngModel]="cols().id" (ngModelChange)="setCol('id', $event)" name="ci">
+                  <option [ngValue]="-1">(none)</option>
+                  @for (h of t.header; track $index) { <option [ngValue]="$index">{{ h }}</option> }
+                </select></label>
+              <label class="field"><span>Expected result</span>
+                <select [ngModel]="cols().expected" (ngModelChange)="setCol('expected', $event)" name="ce">
+                  <option [ngValue]="-1">(use the title)</option>
+                  @for (h of t.header; track $index) { <option [ngValue]="$index">{{ h }}</option> }
+                </select></label>
+              <label class="field"><span>Priority / severity</span>
+                <select [ngModel]="cols().priority" (ngModelChange)="setCol('priority', $event)" name="cp">
+                  <option [ngValue]="-1">(P2 for all)</option>
+                  @for (h of t.header; track $index) { <option [ngValue]="$index">{{ h }}</option> }
+                </select></label>
+              <label class="field"><span>Work items</span>
+                <select [ngModel]="perCase()" (ngModelChange)="perCase.set($event)" name="pc">
+                  <option [ngValue]="true">One per test case</option>
+                  <option [ngValue]="false">Implement + Test per requirement</option>
+                </select></label>
+              <label class="field"><span>Test work item type</span>
+                <select [ngModel]="testType()" (ngModelChange)="testType.set($event)" name="tt">
+                  @for (ty of types(); track ty) { <option [ngValue]="ty">{{ ty }}</option> }
+                </select></label>
+            </div>
+          }
+          <div class="preview">
+            <table>
+              <thead><tr>@for (h of t.header; track $index) { <th [class.hl]="mode() === 'group' && $index === cols().group">{{ h }}</th> }</tr></thead>
+              <tbody>
+                @for (r of t.data.slice(0, 5); track $index) {
+                  <tr>@for (c of r; track $index) { <td [class.hl]="mode() === 'group' && $index === cols().group">{{ c }}</td> }</tr>
+                }
+              </tbody>
+            </table>
+            @if (t.data.length > 5) { <div class="muted more">+ {{ t.data.length - 5 }} more rows</div> }
+          </div>
+        } @else if (mode() === 'group') {
+          <p class="hint">Grouping by column needs a spreadsheet (.xlsx or .csv). For prose use cases, use AI.</p>
+        }
+
+        <div class="gen">
+          <button class="btn primary" type="button" (click)="generate()" [disabled]="!canGenerate()">
+            <i class="pi" [ngClass]="generating() ? 'pi-spin pi-spinner' : 'pi-bolt'"></i>
+            {{ generating() ? 'Generating… ' + elapsed() + 's' : 'Generate requirements & work items' }}
+          </button>
+          @if (!projectId()) { <span class="hint">Choose a project first.</span> }
+          @else if (mode() === 'ai' && sourceText().length > MAX_TEXT) { <span class="hint red">Too long for one pass ({{ sourceText().length | number }} / {{ MAX_TEXT | number }} characters); split the file.</span> }
+          @else if (generating()) { <span class="hint">Usually 30–120 seconds, depending on the number of cases.</span> }
+        </div>
+        @if (genError()) { <div class="alert"><i class="pi pi-exclamation-circle"></i> {{ genError() }}</div> }
+        @if (mode() === 'ai') {
+          <p class="privacy"><i class="pi pi-info-circle"></i> The file's text is sent from the backend to Anthropic's API
+            @if (status()?.model) { ({{ status()!.model }}) }. Nothing is saved until you create.</p>
+        }
+      </div>
+    </div>
+  </section>
+
+  <!-- ============ 2. Review & assign ============ -->
+  @if (drafts().length || lastRun()) {
+  <div class="review">
+    <section class="main">
+      <div class="panel bar">
+        <h3><span class="step">2</span> Review &amp; assign
+          <span class="n">{{ drafts().length }} requirement{{ drafts().length === 1 ? '' : 's' }}</span></h3>
+        @if (lastRun(); as r) {
+          <span class="muted">{{ r.how }}@if (r.tookMs) { · {{ (r.tookMs / 1000) | number:'1.0-0' }}s · {{ r.inputTokens | number }} in / {{ r.outputTokens | number }} out tokens }</span>
+        }
+        <span class="spacer"></span>
+        <button class="link" type="button" (click)="setAll(true)">Tick all</button>
+        <button class="link" type="button" (click)="setAll(false)">Untick all</button>
+        <button class="link" type="button" (click)="expandAll(false)">Collapse all</button>
+      </div>
+
+      @if (!drafts().length) {
+        <div class="panel empty">Nothing left to review. @if (!created().length) { The source produced no requirements. }</div>
+      }
+
+      @for (d of drafts(); track d.key) {
+        <article class="panel req" [class.out]="!d.include" [class.bad]="showProblems() && d.include && problemOf(d)">
+          <div class="req-head">
+            <input type="checkbox" [(ngModel)]="d.include" (ngModelChange)="touch()" [name]="'inc' + d.key" title="Create this requirement" />
+            <button class="caret" type="button" (click)="d.open = !d.open; touch()" [attr.aria-expanded]="d.open"><i class="pi" [ngClass]="d.open ? 'pi-chevron-down' : 'pi-chevron-right'"></i></button>
+            <input class="title" [(ngModel)]="d.title" (ngModelChange)="touch()" [name]="'t' + d.key" placeholder="Requirement title" maxlength="220" />
+            <select class="prio" [ngModel]="d.priority" (ngModelChange)="d.priority = $event; touch()" [name]="'p' + d.key" [ngClass]="'p-' + d.priority">
+              @for (p of prios; track p) { <option [ngValue]="p">{{ p }}</option> }
+            </select>
+            <span class="meta">{{ includedItems(d) }} item{{ includedItems(d) === 1 ? '' : 's' }} · {{ reqHours(d) | hm }}</span>
+            <button class="icon" type="button" (click)="removeReq(d)" title="Remove"><i class="pi pi-times"></i></button>
+          </div>
+          @if (d.duplicateOf) {
+            <div class="dup"><i class="pi pi-copy"></i> Looks like existing <a [routerLink]="['/requirements', d.duplicateOf]" target="_blank">{{ d.duplicateOf }}</a>
+              {{ d.duplicateTitle }}; left unticked.</div>
+          }
+          @if (showProblems() && d.include && problemOf(d)) { <div class="problem"><i class="pi pi-exclamation-circle"></i> {{ problemOf(d) }}</div> }
+
+          @if (d.open) {
+            <div class="req-body">
+              <div class="two">
+                <label class="field"><span>Description</span>
+                  <textarea rows="3" [(ngModel)]="d.description" (ngModelChange)="touch()" [name]="'d' + d.key"></textarea></label>
+                <label class="field"><span>Acceptance criteria <small class="muted">· one per line · {{ criteriaCount(d) }}</small></span>
+                  <textarea class="crit" rows="3" [(ngModel)]="d.criteria" (ngModelChange)="touch()" [name]="'c' + d.key"></textarea></label>
+              </div>
+              @if (d.sourceCases.length) {
+                <div class="cases"><span class="muted">Covers</span>
+                  @for (c of d.sourceCases.slice(0, 30); track $index) { <span class="chip">{{ c }}</span> }
+                  @if (d.sourceCases.length > 30) { <span class="muted">+{{ d.sourceCases.length - 30 }}</span> }
+                </div>
+              }
+
+              <div class="items">
+                <div class="items-head">
+                  <span>Work items</span>
+                  <span class="spacer"></span>
+                  <label class="as">Assign all to
+                    <select class="aa" [ngModel]="''" (ngModelChange)="assignAll(d, $event)" [name]="'aa' + d.key">
+                      <option value="" disabled>Choose…</option>
+                      <option value="-">Nobody</option>
+                      @for (p of people(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+                    </select></label>
+                </div>
+                @if (d.items.length) {
+                <table>
+                  <thead><tr><th></th><th>Title</th><th>Type</th><th>Priority</th><th>Est. h</th><th>Assignee</th><th>Due</th><th></th></tr></thead>
+                  <tbody>
+                    @for (w of d.items; track w.key) {
+                      <tr [class.out]="!w.include">
+                        <td><input type="checkbox" [(ngModel)]="w.include" (ngModelChange)="touch()" [name]="'wi' + w.key" /></td>
+                        <td class="wt">
+                          <input [(ngModel)]="w.title" (ngModelChange)="touch()" [name]="'wt' + w.key" placeholder="Work item title" maxlength="220" />
+                          @if (w.sourceCases.length && w.sourceCases.length <= 3) { <small class="muted">{{ w.sourceCases.join(', ') }}</small> }
+                          @else if (w.sourceCases.length) { <small class="muted">{{ w.sourceCases.length }} cases</small> }
+                        </td>
+                        <td><select class="typ" [(ngModel)]="w.type" (ngModelChange)="touch()" [name]="'ty' + w.key">
+                          @for (ty of types(); track ty) { <option [ngValue]="ty">{{ ty }}</option> }</select></td>
+                        <td><select [(ngModel)]="w.priority" (ngModelChange)="touch()" [name]="'wp' + w.key">
+                          @for (p of prios; track p) { <option [ngValue]="p">{{ p }}</option> }</select></td>
+                        <td><input class="num" type="number" min="0" step="0.5" [ngModel]="w.estimateHours" (ngModelChange)="setEstimate(w, $event)" [name]="'e' + w.key" placeholder="–" /></td>
+                        <td><select class="asg" [(ngModel)]="w.assigneeId" (ngModelChange)="touch()" [name]="'a' + w.key" [class.unset]="!w.assigneeId">
+                          <option [ngValue]="null">Unassigned</option>
+                          @for (p of people(); track p.id) { <option [ngValue]="p.id">{{ p.name }}</option> }</select></td>
+                        <td><input type="date" [(ngModel)]="w.dueDate" (ngModelChange)="touch()" [name]="'du' + w.key" /></td>
+                        <td><button class="icon" type="button" (click)="removeItem(d, w)" title="Remove"><i class="pi pi-times"></i></button></td>
+                      </tr>
+                    }
+                  </tbody>
+                </table>
+                }
+                <button class="link add" type="button" (click)="addItem(d)"><i class="pi pi-plus"></i> Add work item</button>
+              </div>
+            </div>
+          }
+        </article>
+      }
+      <button class="btn ghost add-req" type="button" (click)="addReq()"><i class="pi pi-plus"></i> Add requirement</button>
+
+      @if (questions().length) {
+        <section class="panel questions">
+          <h3><i class="pi pi-question-circle"></i> Open questions</h3>
+          <ul>@for (q of questions(); track $index) { <li>{{ q }}</li> }</ul>
+        </section>
+      }
+    </section>
+
+    <!-- Assign side panel -->
+    <aside class="side">
+      <section class="panel">
+        <h3><i class="pi pi-user-plus"></i> Assign</h3>
+        <div class="assign-row">
+          <select [ngModel]="bulkAssignee()" (ngModelChange)="bulkAssignee.set($event)" name="bulk">
+            <option value="">Unassigned items to…</option>
+            @for (p of people(); track p.id) { <option [value]="p.id">{{ p.name }}</option> }
+          </select>
+          <button class="btn ghost sm" type="button" (click)="assignUnassigned()" [disabled]="!bulkAssignee() || !counts().unassigned">Apply</button>
+        </div>
+
+        <div class="balance">
+          <div class="lbl">Balance unassigned across</div>
+          <div class="pick">
+            @for (p of people(); track p.id) {
+              <label [class.on]="balancePick().has(p.id)"><input type="checkbox" [checked]="balancePick().has(p.id)" (change)="toggleBalance(p.id)" /> {{ p.name }}</label>
+            }
+            @if (!people().length) { <span class="muted">No users yet.</span> }
+          </div>
+          <button class="btn ghost sm" type="button" (click)="runBalance()" [disabled]="!balancePick().size || !counts().unassigned"><i class="pi pi-sliders-h"></i> Balance</button>
+          <small class="muted">Gives the biggest items to whoever has the least open work, counting what they already have.</small>
+          @if (balanceNote()) { <small class="ok">{{ balanceNote() }}</small> }
+        </div>
+        @if (counts().items && counts().unassigned < counts().items) {
+          <button class="link" type="button" (click)="clearAssignees()">Clear all assignees</button>
+        }
+      </section>
+
+      <section class="panel">
+        <h3><i class="pi pi-chart-bar"></i> Workload</h3>
+        <p class="muted">Open estimate remaining now, plus this import.</p>
+        <div class="loads">
+          @for (l of loads(); track l.id) {
+            @if (l.newItems || l.openItems) {
+              <div class="load">
+                <div class="lname"><span>{{ l.name }}</span>
+                  <span class="muted">{{ l.openHours | hm }} @if (l.newItems) { <b>+ {{ l.newHours | hm }}</b> ({{ l.newItems }}) }</span></div>
+                <div class="track"><span class="old" [style.width.%]="l.openHours / maxLoad() * 100"></span><span class="new" [style.width.%]="l.newHours / maxLoad() * 100"></span></div>
+                @if (l.unestimated) { <small class="muted">{{ l.unestimated }} new item{{ l.unestimated === 1 ? '' : 's' }} without an estimate</small> }
+              </div>
+            }
+          }
+          @if (counts().unassigned) { <div class="load un"><span>Unassigned</span><b>{{ counts().unassigned }}</b></div> }
+        </div>
+      </section>
+    </aside>
+  </div>
+
+  <!-- ============ Commit ============ -->
+  @if (drafts().length) {
+    <div class="commit">
+      <div class="summary">
+        <strong>{{ counts().reqs }}</strong> requirement{{ counts().reqs === 1 ? '' : 's' }} ·
+        <strong>{{ counts().items }}</strong> work item{{ counts().items === 1 ? '' : 's' }} ·
+        {{ counts().hours | hm }} estimated
+        @if (counts().unassigned) { · <span class="warn">{{ counts().unassigned }} unassigned</span> }
+      </div>
+      <label class="as">Requirements as
+        <select [ngModel]="createStatus()" (ngModelChange)="createStatus.set($event)" name="cs">
+          <option value="Draft">Draft</option><option value="In Review">In Review</option>
+        </select></label>
+      <button class="btn primary" type="button" (click)="createAll()" [disabled]="creating() || !counts().reqs">
+        <i class="pi" [ngClass]="creating() ? 'pi-spin pi-spinner' : 'pi-check'"></i> {{ creating() ? 'Creating…' : 'Create all' }}
+      </button>
+      @if (createError()) { <div class="alert full"><i class="pi pi-exclamation-circle"></i> {{ createError() }}</div> }
+    </div>
+  }
+  }
+  }
+</div>
