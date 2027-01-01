@@ -72,7 +72,7 @@
             @if (latestNote().get(i.id); as n) {
               <div class="mt-3 px-3 py-2 rounded-md bg-slate-50 border border-slate-100 text-[12px]">
                 <div class="text-[10px] font-bold text-slate-400">Latest note · {{ n.authorName || 'Unknown' }} · {{ ago(n.createdAt) }}</div>
-                <div class="text-slate-700 whitespace-pre-wrap">{{ n.body }}</div>
+                <div class="text-slate-700 whitespace-pre-wrap">{{ n.body | mdText }}</div>
               </div>
             } @else if (i.status === 'Blocked') {
               <p class="mt-3 text-[12px] text-slate-400 italic">No reason recorded. Add a note so others can help.</p>

@@ -1,0 +1,57 @@
+<div class="head">
+  <div>
+    <h1>Builds &amp; Bugs</h1>
+    <p class="sub">Add the build you're testing once, then log bugs on it with a title, description and screenshots.</p>
+  </div>
+  @if (auth.can('Work Items', 'create') && !formOpen()) { <button class="btn primary" (click)="openForm()"><i class="pi pi-plus"></i> New build</button> }
+</div>
+
+@if (formOpen()) {
+  <form class="panel" (ngSubmit)="create()">
+    <h2>New build</h2>
+    @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
+    <label><span>Project <b>*</b></span>
+      <select name="project" [ngModel]="projectId()" (ngModelChange)="projectId.set($event)">
+        <option value="">Choose a project…</option>
+        @for (p of projects(); track p.id) { <option [value]="p.id">{{ p.code }} · {{ p.name }}</option> }
+      </select></label>
+    <app-build-form [(value)]="form" [environments]="environments()"></app-build-form>
+    <div class="foot">
+      <button type="submit" class="btn primary" [disabled]="saving()">{{ saving() ? 'Adding…' : 'Add build and log bugs' }}</button>
+      <button type="button" class="btn" (click)="formOpen.set(false)" [disabled]="saving()">Cancel</button>
+    </div>
+  </form>
+}
+
+@if (filterProjects().length > 1) {
+  <div class="filters">
+    <select [ngModel]="filter()" (ngModelChange)="filter.set($event)" aria-label="Project">
+      <option value="">All projects</option>
+      @for (b of filterProjects(); track b.projectId) { <option [value]="b.projectId">{{ b.projectCode }} · {{ b.projectName }}</option> }
+    </select>
+  </div>
+}
+
+<div class="table-wrap">
+  @if (loading()) { <div class="state"><i class="pi pi-spin pi-spinner"></i> Loading builds…</div> }
+  @else if (loadError()) { <div class="state">{{ loadError() }} <button class="btn" (click)="load()">Try again</button></div> }
+  @else if (!shown().length) { <div class="state">No builds yet.</div> }
+  @else {
+    <table>
+      <thead><tr><th>Build</th><th>Project</th><th>Environment</th><th>Status</th><th>Open bugs</th><th>All bugs</th><th>Added</th></tr></thead>
+      <tbody>
+        @for (b of shown(); track b.id) {
+          <tr>
+            <td><a [routerLink]="['/work-items/builds', b.id]">{{ b.version }}</a></td>
+            <td>{{ b.projectName }}</td>
+            <td>{{ b.environment || '—' }}</td>
+            <td><span class="pill" [ngClass]="b.status">{{ b.status }}</span></td>
+            <td>{{ b.openBugs }}</td>
+            <td>{{ b.bugs }}</td>
+            <td>{{ b.createdAt | date:'mediumDate' }}@if (b.createdByName) { <span class="muted"> · {{ b.createdByName }}</span> }</td>
+          </tr>
+        }
+      </tbody>
+    </table>
+  }
+</div>

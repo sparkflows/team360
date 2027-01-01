@@ -7,6 +7,8 @@ import { WorkActivitiesService } from '../../timesheets/work-activities.service'
 import { ActivatedRoute, Router, RouterModule } from '@angular/router';
 import { Requirement, RequirementsService } from '../../requirements/requirements.service';
 import { WORK_ITEM_STATUSES, WorkItemComment, WorkItemStatus, WorkItemTimeEntry, WorkItemsService } from '../../work-items/work-items.service';
+import { CommentBoxComponent } from '../../components/comment-box/comment-box.component';
+import { ItemBodyComponent } from '../../work-items/item-body.component';
 import { MyWorkItem, MyWorkService } from '../my-work.service';
 import * as F from '../my-work-format';
 
@@ -32,7 +34,7 @@ function writeTimer(t: FocusTimer | null) {
 @Component({
   selector: 'app-focus',
   standalone: true,
-  imports: [ActivitySelectComponent, DurationInputComponent, CommonModule, FormsModule, RouterModule],
+  imports: [CommentBoxComponent, ItemBodyComponent, ActivitySelectComponent, DurationInputComponent, CommonModule, FormsModule, RouterModule],
   templateUrl: './focus.component.html',
   styleUrls: ['./focus.component.scss']
 })
@@ -56,7 +58,6 @@ export class FocusComponent implements OnInit, OnDestroy {
   entries = signal<WorkItemTimeEntry[]>([]);
   busy = signal<string | null>(null);
   error = signal<string | null>(null);
-  newComment = signal('');
   logNote = signal('');
   logActivity = signal('');
   manualHours = signal<number | null>(null);
@@ -184,13 +185,10 @@ export class FocusComponent implements OnInit, OnDestroy {
     await this.run('status', () => this.workItems.changeStatus(item.id, status));
   }
 
-  async addComment() {
-    const item = this.item();
-    const body = this.newComment().trim();
-    if (!item || !body) return;
-    const ok = await this.run('comment', () => this.workItems.addComment(item.id, body));
-    if (ok) this.newComment.set('');
-  }
+  readonly sendComment = async (body: string, files: File[]) => {
+    await this.workItems.addComment(this.item()!.id, body, files);
+    void this.run('comment', async () => {});   // refreshes; if that fails, the comment is still posted
+  };
 
   private async run(what: string, action: () => Promise<unknown>) {
     this.busy.set(what);

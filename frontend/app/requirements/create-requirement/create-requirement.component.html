@@ -46,9 +46,8 @@
 
       <div class="field">
         <label for="desc">Description</label>
-        <app-markdown-editor name="desc" inputId="desc" [(ngModel)]="form.description" [allowFiles]="true"
-                             placeholder="What problem does this solve, and for whom? Markdown is supported."
-                             (files)="attachments()?.addFiles($event)"></app-markdown-editor>
+        <app-markdown-editor name="desc" inputId="desc" [(ngModel)]="form.description" [attachments]="files"
+                             placeholder="What problem does this solve, and for whom? Markdown is supported."></app-markdown-editor>
       </div>
 
       <div class="field">
@@ -67,7 +66,7 @@
 
       <div class="field">
         <label>Attachments <span class="opt">(screenshots, images or files)</span></label>
-        <app-req-attachments mode="staged" [requirementId]="original()?.id ?? null"></app-req-attachments>
+        <app-req-attachments #files mode="staged" [requirementId]="original()?.id ?? null"></app-req-attachments>
       </div>
 
       <details class="more">

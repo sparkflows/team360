@@ -213,7 +213,13 @@
       <div class="field">
         <label for="wi-desc">Description</label>
         <app-markdown-editor name="desc" inputId="wi-desc" [(ngModel)]="form.description" [minHeight]="140"
+                             [attachments]="auth.can('Work Items', 'edit') ? files : null"
                              placeholder="Details, links, notes… Markdown is supported."></app-markdown-editor>
+      </div>
+      <div class="field" [hidden]="!auth.can('Work Items', 'edit')">
+        <span>Attachments</span>
+        <app-req-attachments #files mode="staged" [store]="workItemsService" noun="work item" [requirementId]="editing?.id ?? null"
+                             [readonly]="!auth.can('Work Items', 'edit')"></app-req-attachments>
       </div>
 
       <div class="meta" *ngIf="editing">

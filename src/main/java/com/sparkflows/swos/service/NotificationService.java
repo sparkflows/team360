@@ -281,7 +281,7 @@ public class NotificationService {
         for (User u : all) if (teams.contains(team(u)) && RolePermissions.rolesOf(u).stream().anyMatch(LeadAccess::isLeadRole)) add(why, u.getId(), "lead");
         projects.findById(projectId).ifPresent(p -> add(why, p.getSponsorId(), "sponsor"));
 
-        String preview = shorten(body);
+        String preview = shorten(CommentText.plain(body));
         List<Notification> out = new ArrayList<>();
         for (User u : all) {
             String reason = why.get(u.getId());

@@ -1,10 +1,22 @@
-import { Component, ElementRef, HostListener, OnDestroy, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
+import { Component, ElementRef, HostListener, OnDestroy, OnInit, computed, effect, inject, input, signal, untracked, viewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
+import { EditorFiles } from '../../components/markdown/markdown-editor.component';
 import { ATTACHMENT_MAX_BYTES, ATTACHMENTS_MAX_PER_REQUIREMENT, RequirementAttachment, RequirementsService } from '../requirements.service';
 
 /** Raster types shown inline. SVG is left out on purpose: it can carry script. */
-const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif']);
+export const PREVIEWABLE = new Set(['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'image/bmp', 'image/avif']);
+
+/** A saved file, whatever it is attached to. */
+export type SavedFile = Omit<RequirementAttachment, 'requirementId'>;
+
+/** Where the files are kept. RequirementsService by default; WorkItemsService has the same methods for work items. */
+export interface AttachmentStore {
+  attachments(id: string): Promise<SavedFile[]>;
+  uploadAttachments(id: string, files: File[]): Promise<SavedFile[]>;
+  attachmentBlob(id: string, attachmentId: string): Promise<Blob>;
+  deleteAttachment(id: string, attachmentId: string): Promise<void>;
+}
 
 /** One row in the list: a saved attachment, or a file chosen but not uploaded yet (staged mode). */
 interface Item {
@@ -12,7 +24,7 @@ interface Item {
   name: string;
   type: string;
   size: number;
-  saved?: RequirementAttachment;
+  saved?: SavedFile;
   file?: File;
   /** Object URL of the image, for thumbnails and the viewer. */
   thumb?: string;
@@ -21,7 +33,7 @@ interface Item {
 }
 
 /**
- * Screenshots, images and files on a requirement. Add by picking, dragging in, or pasting (Ctrl/Cmd+V).
+ * Screenshots, images and files on a requirement (or, with another store, a work item). Add by picking, dragging in, or pasting (Ctrl/Cmd+V).
  *
  * - mode "live": every add/remove is sent to the server right away (requirement page).
  * - mode "staged": changes are kept until the parent form saves and calls {@link commit} (create/edit form).
@@ -33,7 +45,7 @@ interface Item {
   templateUrl: './req-attachments.component.html',
   styleUrls: ['./req-attachments.component.scss']
 })
-export class ReqAttachmentsComponent implements OnDestroy {
+export class ReqAttachmentsComponent implements OnInit, OnDestroy, EditorFiles {
   private requirementsService = inject(RequirementsService);
 
   /** The saved requirement (UUID or code); null while creating a new one. */
@@ -41,11 +53,21 @@ export class ReqAttachmentsComponent implements OnDestroy {
   mode = input<'live' | 'staged'>('live');
   /** View and download only (the role can't change requirements). */
   readonly = input(false);
+  /** Set to keep files on something other than a requirement; requirementId is then that thing's id. */
+  store = input<AttachmentStore | null>(null);
+  /** Only the list of files, for next to an editor that takes them in itself (comments). */
+  compact = input(false);
+  /** What the files belong to, for the limits text. */
+  noun = input('requirement');
+  private api = computed<AttachmentStore>(() => this.store() ?? this.requirementsService);
 
   readonly maxMb = ATTACHMENT_MAX_BYTES / 1024 / 1024;
   readonly maxCount = ATTACHMENTS_MAX_PER_REQUIREMENT;
 
   items = signal<Item[]>([]);
+  /** Images that the description can show, by file name. Not those about to be removed. */
+  images = computed<ReadonlyMap<string, string>>(() =>
+    new Map(this.items().flatMap(i => i.thumb && !i.removing && this.isImage(i) ? [[i.name, i.thumb] as const] : [])));
   loading = signal(false);
   busy = signal(false);
   error = signal<string | null>(null);
@@ -64,6 +86,10 @@ export class ReqAttachmentsComponent implements OnDestroy {
       const id = this.requirementId();
       untracked(() => { if (id && id !== this.loadedFor) this.load(id); });
     });
+  }
+
+  ngOnInit() {
+    if (this.compact()) return;
     // After a create whose uploads failed, the form sends the user here with the reason.
     const carried = typeof history !== 'undefined' ? history.state?.attachmentError : null;
     if (typeof carried === 'string') this.error.set(carried);
@@ -81,7 +107,7 @@ export class ReqAttachmentsComponent implements OnDestroy {
     this.loadedFor = id;
     this.loading.set(true);
     try {
-      const list = await this.requirementsService.attachments(id);
+      const list = await this.api().attachments(id);
       this.items.set([...list.map(a => this.fromSaved(a)), ...this.items().filter(i => i.file)]);
       list.filter(a => PREVIEWABLE.has(a.contentType)).forEach(a => this.loadThumb(id, a));
     } catch (err) {
@@ -91,13 +117,13 @@ export class ReqAttachmentsComponent implements OnDestroy {
     }
   }
 
-  private fromSaved(a: RequirementAttachment): Item {
+  private fromSaved(a: SavedFile): Item {
     return { key: a.id, name: a.fileName, type: a.contentType, size: a.sizeBytes, saved: a };
   }
 
-  private async loadThumb(reqId: string, a: RequirementAttachment) {
+  private async loadThumb(reqId: string, a: SavedFile) {
     try {
-      const url = this.track(URL.createObjectURL(await this.requirementsService.attachmentBlob(reqId, a.id)));
+      const url = this.track(URL.createObjectURL(await this.api().attachmentBlob(reqId, a.id)));
       this.items.update(list => list.map(i => i.key === a.id ? { ...i, thumb: url } : i));
     } catch { /* the row still shows a file icon */ }
   }
@@ -153,29 +179,61 @@ export class ReqAttachmentsComponent implements OnDestroy {
   @HostListener('document:paste', ['$event'])
   onPaste(ev: ClipboardEvent) {
     const files = Array.from(ev.clipboardData?.files ?? []);
-    if (!files.length || this.viewing()) return;
+    if (this.compact() || ev.defaultPrevented || !files.length || this.viewing()) return;   // the description editor took it
     const t = ev.target as HTMLElement | null;
     const inField = !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable);
     if (inField && ev.clipboardData?.types.includes('text/plain')) return;
     ev.preventDefault();
-    this.add(files.map((f, n) => this.nameScreenshot(f, files.length > 1 ? n + 1 : 0)));
+    this.add(files);
   }
 
   /** Pasted screenshots arrive as "image.png"; give them a findable name. */
-  private nameScreenshot(f: File, n: number): File {
-    if (!/^image\.\w+$/i.test(f.name)) return f;
+  private screenshotName(f: File): string {
+    if (!/^image\.\w+$/i.test(f.name)) return f.name;
     const d = new Date(), p = (n: number) => String(n).padStart(2, '0');
     const stamp = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}.${p(d.getMinutes())}.${p(d.getSeconds())}`;
     const ext = f.name.split('.').pop()!.toLowerCase();
-    return new File([f], `Screenshot ${stamp}${n ? ` (${n})` : ''}.${ext}`, { type: f.type, lastModified: f.lastModified });
+    return `Screenshot ${stamp}.${ext}`;
   }
 
-  /** Add files from elsewhere on the page (e.g. the description editor's file footer). */
-  addFiles(files: File[]) { this.add(files); }
+  /**
+   * The description refers to images by file name, so names must be unique here and must be ones the server keeps
+   * as they are (its cleanName drops quotes, slashes and control characters, and cuts at 200).
+   */
+  private withUniqueNames(files: File[]): File[] {
+    const taken = new Set(this.items().map(i => i.name));
+    return files.map(f => {
+      const clean = this.screenshotName(f).replace(/[\u0000-\u001f\u007f"\\/]/g, '').trim() || 'file';
+      const dot = clean.lastIndexOf('.');
+      const ext = dot > 0 && clean.length - dot <= 12 ? clean.slice(dot) : '';
+      const base = clean.slice(0, clean.length - ext.length).slice(0, 180);
+      let name = base + ext;
+      for (let n = 2; taken.has(name); n++) name = `${base} (${n})${ext}`;
+      taken.add(name);
+      return name === f.name ? f : new File([f], name, { type: f.type, lastModified: f.lastModified });
+    });
+  }
 
-  private async add(files: File[]) {
-    if (this.readonly()) return;
-    if (!files.length) return;
+  /** Staged files not sent yet, for a parent that uploads them itself; it then calls {@link discard} with what it sent. */
+  pendingFiles(): File[] { return this.items().flatMap(i => i.file ? [i.file] : []); }
+  discard(files: File[]) {
+    this.items.update(list => list.filter(i => !i.file || !files.includes(i.file)));
+    this.error.set(null);
+  }
+
+  /** Forget everything, for a form that stays open for the next item. */
+  clear() { this.items.set([]); this.error.set(null); }
+
+  /** Staged mode: keeps the files that fit the limits until the form saves, and returns them as named here. */
+  stage(files: File[]): File[] {
+    const ok = this.accept(files);
+    if (ok.length) this.items.update(list => [...list, ...ok.map(f => this.fromFile(f))]);
+    return ok;
+  }
+
+  /** The files within the limits, with unique names; says what was left out. */
+  private accept(files: File[]): File[] {
+    if (this.readonly() || !files.length) return [];
     this.error.set(null);
     const tooBig = files.filter(f => f.size > ATTACHMENT_MAX_BYTES);
     const empty = files.filter(f => f.size === 0);
@@ -189,16 +247,17 @@ export class ReqAttachmentsComponent implements OnDestroy {
       ok.splice(Math.max(room, 0));
     }
     if (problems.length) this.error.set(problems.join(' '));
-    if (!ok.length) return;
+    return this.withUniqueNames(ok);
+  }
 
-    if (this.mode() === 'staged' || !this.requirementId()) {
-      this.items.update(list => [...list, ...ok.map(f => this.fromFile(f))]);
-      return;
-    }
+  private async add(files: File[]) {
+    if (this.mode() === 'staged' || !this.requirementId()) { this.stage(files); return; }
+    const ok = this.accept(files);
+    if (!ok.length) return;
     this.busy.set(true);
     try {
       const reqId = this.requirementId()!;
-      const saved = await this.requirementsService.uploadAttachments(reqId, ok);
+      const saved = await this.api().uploadAttachments(reqId, ok);
       this.items.update(list => [...list, ...saved.map(a => this.fromSaved(a))]);
       saved.filter(a => PREVIEWABLE.has(a.contentType)).forEach(a => this.loadThumb(reqId, a));
     } catch (err) {
@@ -236,7 +295,7 @@ export class ReqAttachmentsComponent implements OnDestroy {
     if (!reqId || !i.saved) return;
     this.busy.set(true);
     try {
-      await this.requirementsService.deleteAttachment(reqId, i.saved.id);
+      await this.api().deleteAttachment(reqId, i.saved.id);
       this.items.update(list => list.filter(x => x.key !== i.key));
       this.confirmKey.set(null);
     } catch (err) {
@@ -258,7 +317,7 @@ export class ReqAttachmentsComponent implements OnDestroy {
     try {
       if (!url) {
         const reqId = this.requirementId();
-        const blob = i.file ?? (reqId && i.saved ? await this.requirementsService.attachmentBlob(reqId, i.saved.id) : null);
+        const blob = i.file ?? (reqId && i.saved ? await this.api().attachmentBlob(reqId, i.saved.id) : null);
         if (!blob) return;
         url = this.track(URL.createObjectURL(blob));
       }
@@ -270,6 +329,10 @@ export class ReqAttachmentsComponent implements OnDestroy {
       this.error.set(`Could not download ${i.name}.`);
     }
   }
+
+  /** Esc on the open viewer closes only the viewer, not a panel this sits in. */
+  @HostListener('keydown.escape', ['$event'])
+  onEscape(ev: Event) { if (this.viewing()) { ev.stopPropagation(); this.closeViewer(); } }
 
   @HostListener('document:keydown.escape')
   closeViewer() { this.viewing.set(null); }
@@ -284,12 +347,12 @@ export class ReqAttachmentsComponent implements OnDestroy {
     this.busy.set(true);
     try {
       for (const i of this.items().filter(x => x.removing && x.saved)) {
-        await this.requirementsService.deleteAttachment(requirementId, i.saved!.id);
+        await this.api().deleteAttachment(requirementId, i.saved!.id);
         this.items.update(list => list.filter(x => x.key !== i.key));
       }
       const pending = this.items().filter(x => x.file);
       if (pending.length) {
-        const saved = await this.requirementsService.uploadAttachments(requirementId, pending.map(x => x.file!));
+        const saved = await this.api().uploadAttachments(requirementId, pending.map(x => x.file!));
         const keys = new Set(pending.map(p => p.key));
         // Keep the local previews for the new rows.
         this.items.update(list => [...list.filter(x => !keys.has(x.key)),

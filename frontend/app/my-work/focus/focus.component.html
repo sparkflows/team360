@@ -121,8 +121,8 @@
       <!-- Brief -->
       <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
         <div class="px-5 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-file text-indigo-600"></i> Brief</div>
-        <div class="px-5 py-4 text-[13px] text-slate-700 whitespace-pre-wrap">
-          @if (it.description) { {{ it.description }} } @else { <span class="text-slate-400 italic">No description. <a [routerLink]="['/work-items/item', it.code]" class="text-indigo-600 not-italic font-bold hover:underline">Add one</a></span> }
+        <div class="px-5 py-4 text-[13px] text-slate-700">
+          @if (it.description) { <app-item-body [itemId]="it.id" [text]="it.description"></app-item-body> } @else { <span class="text-slate-400 italic">No description. <a [routerLink]="['/work-items/item', it.code]" class="text-indigo-600 not-italic font-bold hover:underline">Add one</a></span> }
         </div>
         @if (requirement(); as r) {
           <div class="px-5 py-4 border-t border-slate-100">
@@ -151,21 +151,17 @@
       <!-- Comments -->
       <div class="bg-white border border-slate-200 rounded-xl shadow-sm">
         <div class="px-5 py-3 border-b border-slate-100 text-[13px] font-extrabold flex items-center gap-2"><i class="pi pi-comments text-indigo-600"></i> Comments <span class="text-[11px] text-slate-400">{{ comments().length }}</span></div>
-        <div class="px-5 py-3 flex flex-col gap-3 max-h-80 overflow-auto">
+        <div class="px-5 py-3 flex flex-col gap-3">
           @for (c of comments(); track c.id) {
             <div class="text-[12px]">
               <div class="text-[10px] font-bold text-slate-400">{{ c.authorName || 'Unknown' }} · {{ when(c.createdAt) }}</div>
-              <div class="text-slate-700 whitespace-pre-wrap">{{ c.body }}</div>
+              <app-item-body [itemId]="c.workItemId" [text]="c.body" [files]="c.files"></app-item-body>
             </div>
           } @empty {
             <p class="text-[12px] text-slate-400">No comments yet.</p>
           }
         </div>
-        <form (ngSubmit)="addComment()" class="px-5 pb-4 flex gap-2">
-          <input name="c" [ngModel]="newComment()" (ngModelChange)="newComment.set($event)" maxlength="4000" placeholder="Add a note or blocker reason…"
-                 class="flex-1 px-2.5 py-1.5 border border-slate-200 rounded-md text-[12px]">
-          <button type="submit" [disabled]="!newComment().trim() || busy() === 'comment'" class="px-3 py-1.5 rounded-md bg-indigo-600 text-white text-[12px] font-bold disabled:opacity-50">Post</button>
-        </form>
+        <div class="px-5 pb-4"><app-comment-box [send]="sendComment" placeholder="Add a note or blocker reason… Paste screenshots right here."></app-comment-box></div>
       </div>
     </div>
 

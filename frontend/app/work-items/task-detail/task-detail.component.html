@@ -52,8 +52,14 @@
       <div class="main">
         <section class="panel">
           <h3>Description</h3>
-          <app-markdown-view *ngIf="w.description" [text]="w.description"></app-markdown-view>
+          <app-markdown-view *ngIf="w.description" [text]="w.description" [images]="files.images()"></app-markdown-view>
           <p class="muted" *ngIf="!w.description">No description. <a routerLink="/work-items/list" [queryParams]="{ edit: w.code, back: 1 }">Add one</a></p>
+        </section>
+
+        <section class="panel">
+          <h3>Attachments</h3>
+          <app-req-attachments #files mode="live" [store]="attachmentStore" noun="work item" [requirementId]="w.id ?? null"
+                               [readonly]="!!w.general || !auth.can('Work Items', 'edit')"></app-req-attachments>
         </section>
 
         <section class="panel" *ngIf="requirement() as r">
@@ -78,7 +84,7 @@
           </nav>
 
           <!-- comments -->
-          <ng-container *ngIf="tab() === 'comments'">
+          <div [hidden]="tab() !== 'comments'">  <!-- hidden, so a half-written comment survives a look at the history -->
             <div class="err" *ngIf="commentError()"><i class="pi pi-exclamation-circle"></i> {{ commentError() }}</div>
             <ul class="comments" *ngIf="comments().length">
               <li *ngFor="let c of comments()">
@@ -89,22 +95,15 @@
                     <span [title]="c.createdAt | date:'full'">{{ c.createdAt | date:'MMM d, h:mm a' }}</span>
                     <button *ngIf="canDelete(c.authorId)" class="link danger" (click)="deleteComment(c)" [disabled]="deletingCommentId() === c.id">Delete</button>
                   </div>
-                  <p>{{ c.body }}</p>
+                  <app-item-body class="ctext" [itemId]="w.id!" [text]="c.body" [files]="c.files"></app-item-body>
                 </div>
               </li>
             </ul>
             <p class="muted" *ngIf="!comments().length">No comments yet.</p>
             <div class="composer">
-              <textarea rows="3" maxlength="5000" [ngModel]="commentDraft()" (ngModelChange)="commentDraft.set($event)"
-                        (keydown)="onCommentKey($event)" placeholder="Write a comment… (Ctrl/⌘ + Enter to post)" aria-label="New comment"></textarea>
-              <div class="composer-row">
-                <span class="as">Posting as <strong>{{ me()?.name || 'unknown user' }}</strong></span>
-                <button class="btn primary" (click)="postComment()" [disabled]="posting() || !commentDraft().trim()">
-                  <i class="pi" [ngClass]="posting() ? 'pi-spin pi-spinner' : 'pi-send'"></i> Comment
-                </button>
-              </div>
+              <app-comment-box [send]="sendComment" [author]="me()?.name"></app-comment-box>
             </div>
-          </ng-container>
+          </div>
 
           <!-- history -->
           <ng-container *ngIf="tab() === 'history'">
@@ -264,6 +263,8 @@
             <dd><span class="avatar sm" *ngIf="w.assigneeName">{{ initials(w.assigneeName) }}</span> {{ w.assigneeName || 'Unassigned' }}</dd>
             <dt>Project</dt><dd><a [routerLink]="['/projects', w.projectCode]">{{ w.projectName }}</a></dd>
             <dt>Requirement</dt><dd><a *ngIf="w.requirementCode" [routerLink]="['/requirements', w.requirementCode]">{{ w.requirementCode }}</a><span *ngIf="!w.requirementCode">—</span></dd>
+            <ng-container *ngIf="w.reporterName"><dt>Reported by</dt><dd>{{ w.reporterName }}</dd></ng-container>
+            <ng-container *ngIf="build() as b"><dt>Found in</dt><dd><a [routerLink]="['/work-items/builds', b.id]">{{ b.version }}{{ b.environment ? ' · ' + b.environment : '' }}</a></dd></ng-container>
             <dt>Start</dt><dd>{{ w.startDate ? (w.startDate | date:'mediumDate') : '—' }}</dd>
             <dt>Due</dt>
             <dd>{{ w.dueDate ? (w.dueDate | date:'mediumDate') : '—' }}

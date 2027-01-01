@@ -7,6 +7,9 @@
  *
  * Supports: headings, paragraphs (single newlines become line breaks), bold, italic, strikethrough, inline code,
  * fenced code blocks, links, autolinks, images, blockquotes, nested bullet/numbered lists, task lists, tables and rules.
+ *
+ * `![alt](attachment:NAME)` is an image attached to the same item, by (encoded) file name. Its bytes need a signed-in
+ * request, so it renders as a labelled placeholder unless the caller passes the loaded images (name -> object URL).
  */
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
@@ -26,6 +29,23 @@ const QUOTE = /^\s{0,3}>\s?(.*)$/;
 const LIST_ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
 const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 
+/** The Markdown for an attached image. Brackets and quotes are encoded too, since they would end the link early. */
+export function attachmentImage(fileName: string): string {
+  const alt = fileName.replace(/\.\w+$/, '').replace(/[\[\]`\\]/g, '') || 'image';
+  return `![${alt}](attachment:${encodeURIComponent(fileName).replace(/[()'*~!]/g, c => '%' + c.charCodeAt(0).toString(16).toUpperCase())})`;
+}
+
+const PLACEHOLDER = /<span class="md-att" data-attachment="([^"]*)">([^<]*)<\/span>/g;
+function attachmentName(escaped: string): string {
+  const raw = escaped.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  try { return decodeURIComponent(raw); } catch { return raw; }
+}
+
+/** File names of the attached images that appear inside the text. */
+export function attachedImageNames(src: string | null | undefined): Set<string> {
+  return new Set(Array.from(renderMarkdown(src).matchAll(PLACEHOLDER), m => attachmentName(m[1])));
+}
+
 /** Inline markup on one block of text (not yet escaped). */
 function inline(text: string): string {
   const slots: string[] = [];
@@ -34,6 +54,7 @@ function inline(text: string): string {
 
   s = s.replace(/(`+)([\s\S]*?[^`])\1(?!`)/g, (_, __, code: string) => hold(`<code>${code.trim()}</code>`));
   s = s.replace(/!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+&quot;[^)]*&quot;)?\s*\)/g, (m, alt: string, url: string) => {
+    if (url.startsWith('attachment:')) return hold(`<span class="md-att" data-attachment="${url.slice(11)}">${alt}</span>`);
     const u = safeUrl(url);
     return u && /^https?:/i.test(u) ? hold(`<img src="${u}" alt="${alt}" loading="lazy">`) : m;
   });
@@ -164,9 +185,14 @@ function list(lines: string[], start: number, out: string[]): number {
   return i;
 }
 
-export function renderMarkdown(src: string | null | undefined): string {
+export function renderMarkdown(src: string | null | undefined, images?: ReadonlyMap<string, string> | null): string {
   if (!src || !src.trim()) return '';
-  return blocks(src.replace(/\r\n?/g, '\n').split('\n'));
+  const html = blocks(src.replace(/\r\n?/g, '\n').split('\n'));
+  if (!images?.size) return html;
+  return html.replace(PLACEHOLDER, (m, name: string, alt: string) => {
+    const url = images.get(attachmentName(name));
+    return url ? `<button type="button" class="md-shot" title="Show full size"><img src="${esc(url)}" alt="${alt}"></button>` : m;
+  });
 }
 
 /** Plain text for one-line previews (lists, search snippets): drops Markdown syntax. */

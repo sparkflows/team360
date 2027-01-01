@@ -1,4 +1,4 @@
-@if (!readonly()) {
+@if (!readonly() && !compact()) {
 <div class="drop" [class.over]="dragOver()" [class.busy]="busy()"
      (dragover)="onDragOver($event)" (dragleave)="dragOver.set(false)" (drop)="onDrop($event)">
   <input #fileInput type="file" multiple hidden (change)="onPicked($event)" />
@@ -6,7 +6,7 @@
   <div class="txt">
     <button type="button" class="link" (click)="pick()" [disabled]="busy()">Choose files</button>,
     drag them here, or <strong>paste a screenshot</strong> (<kbd>Ctrl</kbd>/<kbd>⌘</kbd>+<kbd>V</kbd>)
-    <div class="limits">Images, PDFs, documents and other files · up to {{ maxMb }} MB each · {{ maxCount }} per requirement</div>
+    <div class="limits">Images, PDFs, documents and other files · up to {{ maxMb }} MB each · {{ maxCount }} per {{ noun() }}</div>
   </div>
 </div>
 }

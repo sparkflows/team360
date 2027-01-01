@@ -17,6 +17,10 @@ import {
   WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WorkItem, WorkItemComment, WorkItemDependency, WorkItemStatus, WorkItemTeam, WorkItemTimeEntry, WorkItemsService
 } from '../work-items.service';
 import { MarkdownViewComponent } from '../../components/markdown/markdown-view.component';
+import { CommentBoxComponent } from '../../components/comment-box/comment-box.component';
+import { ItemBodyComponent } from '../item-body.component';
+import { ReqAttachmentsComponent } from '../../requirements/attachments/req-attachments.component';
+import { Build, BuildsService } from '../builds/builds.service';
 import { isOverdue } from '../work-items-list/work-items-list.component';
 
 function todayIso(): string {
@@ -45,7 +49,7 @@ export function effort(w: Pick<WorkItem, 'estimateHours' | 'loggedHours'>) {
 @Component({
   selector: 'app-task-detail',
   standalone: true,
-  imports: [ActivitySelectComponent, DurationInputComponent, CommonModule, FormsModule, RouterModule, MarkdownViewComponent],
+  imports: [CommentBoxComponent, ItemBodyComponent, ReqAttachmentsComponent, ActivitySelectComponent, DurationInputComponent, CommonModule, FormsModule, RouterModule, MarkdownViewComponent],
   templateUrl: './task-detail.component.html',
   styleUrls: ['./task-detail.component.scss']
 })
@@ -56,10 +60,15 @@ export class TaskDetailComponent implements OnDestroy {
   private requirementsService = inject(RequirementsService);
   readonly auth = inject(AuthService);
 
+  private buildsService = inject(BuildsService);
+  readonly attachmentStore = this.workItemsService;
+
   readonly statuses = WORK_ITEM_STATUSES;
 
   item = signal<WorkItem | null>(null);
   requirement = signal<Requirement | null>(null);
+  /** The build a bug was found in. */
+  build = signal<Build | null>(null);
   comments = signal<WorkItemComment[]>([]);
   entries = signal<WorkItemTimeEntry[]>([]);
   history = signal<ProjectActivityEntry[]>([]);
@@ -73,8 +82,6 @@ export class TaskDetailComponent implements OnDestroy {
   deleting = signal(false);
 
   // comment composer
-  commentDraft = signal('');
-  posting = signal(false);
   commentError = signal<string | null>(null);
   deletingCommentId = signal<string | null>(null);
 
@@ -121,6 +128,7 @@ export class TaskDetailComponent implements OnDestroy {
     this.loadError.set(null);
     this.item.set(null);
     this.requirement.set(null);
+    this.build.set(null);
     try {
       const w = await this.workItemsService.get(idOrCode);
       this.item.set(w);
@@ -129,6 +137,7 @@ export class TaskDetailComponent implements OnDestroy {
         this.loadComments(), this.loadEntries(), this.loadHistory(), this.loadDeps(), this.loadTeam(),
         this.leaveApi.people().then(p => { this.people.set(p.people); this.meId.set(p.meId); }),
         this.workItemsService.list().then(list => this.otherItems.set(list.filter(x => x.id !== w.id))),
+        w.foundInBuildId ? this.buildsService.get(w.foundInBuildId).then(b => this.build.set(b)) : Promise.resolve(),
         w.requirementId ? this.requirementsService.get(w.requirementId).then(r => this.requirement.set(r)) : Promise.resolve()
       ]);
     } catch (err) {
@@ -254,28 +263,14 @@ export class TaskDetailComponent implements OnDestroy {
   }
 
   // ---------- comments ----------
-  async postComment() {
-    const w = this.item();
-    const body = this.commentDraft().trim();
-    if (!w?.id || !body) return;
-    this.posting.set(true);
-    this.commentError.set(null);
-    try {
-      const c = await this.workItemsService.addComment(w.id, body);
-      this.comments.update(list => [...list, c]);
-      this.commentDraft.set('');
-      this.loadHistory();
-    } catch (err) {
-      this.commentError.set((err as HttpErrorResponse)?.error?.message || 'Could not post the comment.');
-    } finally {
-      this.posting.set(false);
-    }
-  }
-
-  /** Ctrl/Cmd+Enter posts. */
-  onCommentKey(e: KeyboardEvent) {
-    if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); this.postComment(); }
-  }
+  /** To the item it was written on, even if another is open by the time it's saved. */
+  readonly sendComment = async (body: string, files: File[]) => {
+    const id = this.item()!.id!;
+    const c = await this.workItemsService.addComment(id, body, files);
+    if (this.item()?.id !== id) return;
+    this.comments.update(list => [...list, c]);
+    this.loadHistory();
+  };
 
   canDelete(ownerId: string | null) { return !ownerId || ownerId === this.me()?.id; }
 

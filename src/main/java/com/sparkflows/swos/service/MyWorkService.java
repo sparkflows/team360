@@ -249,7 +249,7 @@ public class MyWorkService {
         for (WorkItemComment c : comments) {
             WorkItem w = items.get(c.getWorkItemId());
             out.add(new Event("comment-" + c.getId(), "COMMENT", c.getCreatedAt(), true, c.getWorkItemId(), code(w), title(w),
-                    projectCode(w), "Commented on " + Objects.toString(code(w), "a deleted item"), null, c.getBody(), null));
+                    projectCode(w), "Commented on " + Objects.toString(code(w), "a deleted item"), null, CommentText.plain(c.getBody()), null));
         }
         Set<String> skip = Set.of("WORK_ITEM_TIME_LOGGED", "WORK_ITEM_TIME_REMOVED", "WORK_ITEM_TIME_UPDATED", "WORK_ITEM_COMMENTED");
         for (ProjectActivity a : changes) {

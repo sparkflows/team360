@@ -30,3 +30,13 @@
   th, td { border: 1px solid #e2e8f0; padding: 6px 12px; }
   th { background: #f8fafc; font-weight: 700; color: #0f172a; }
 }
+// An attached image: a button, so it can be opened full size from the keyboard too.
+.md-body .md-shot { display: inline-block; max-width: 100%; padding: 0; border: 1px solid #e2e8f0; border-radius: 8px; background: #f8fafc;
+  overflow: hidden; cursor: zoom-in; vertical-align: top; margin: 4px 0;
+  img { display: block; max-width: 100%; max-height: 480px; border-radius: 0; } }
+// Not loaded (yet), or the file was removed.
+.md-body .md-att { display: inline-block; padding: 4px 10px; border: 1px dashed #cbd5e1; border-radius: 6px; font-size: 12px; color: #64748b;
+  &::before { content: 'Image: '; } }
+.md-zoom { margin: auto; padding: 0; border: none; background: none; max-width: 96vw; max-height: 96vh; overflow: auto; cursor: zoom-out;
+  &::backdrop { background: rgba(15, 23, 42, .8); }
+  img { display: block; max-width: none; background: #fff; } }

@@ -8,8 +8,10 @@ import com.sparkflows.swos.service.RequirementCommentService;
 import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.util.List;
@@ -36,7 +38,15 @@ public class RequirementCommentController {
     @RequiresPermission(module = {"Requirements"}, action = "view")
     @PostMapping
     public ResponseEntity<RequirementComment> add(@PathVariable String id, @RequestBody Map<String, String> body, HttpServletRequest req) {
-        return ResponseEntity.ok(service.add(id, body.get("body"), me(req)));
+        return ResponseEntity.ok(service.add(id, body.get("body"), List.of(), me(req)));
+    }
+
+    /** The same with files: multipart/form-data with "body" and "files". */
+    @RequiresPermission(module = {"Requirements"}, action = "view")
+    @PostMapping(consumes = MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<RequirementComment> addWithFiles(@PathVariable String id, @RequestParam(required = false) String body,
+                                                           @RequestParam(value = "files", required = false) List<MultipartFile> files, HttpServletRequest req) {
+        return ResponseEntity.ok(service.add(id, body, files, me(req)));
     }
 
     @RequiresPermission(module = {"Requirements"}, action = "view")

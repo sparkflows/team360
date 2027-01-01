@@ -43,6 +43,9 @@ public class ProjectService {
     private final com.sparkflows.swos.repository.WorkItemDependencyRepository workItemDependencyRepository;
     private final com.sparkflows.swos.repository.WorkItemEstimateVoteRepository workItemEstimateVoteRepository;
     private final com.sparkflows.swos.repository.WorkItemEstimationRoundRepository workItemEstimationRoundRepository;
+    private final com.sparkflows.swos.repository.WorkItemAttachmentRepository workItemAttachmentRepository;
+    private final com.sparkflows.swos.repository.WorkItemAttachmentDataRepository workItemAttachmentDataRepository;
+    private final com.sparkflows.swos.repository.BuildRepository buildRepository;
     private final com.sparkflows.swos.repository.RequirementAttachmentRepository requirementAttachmentRepository;
     private final com.sparkflows.swos.repository.RequirementAttachmentDataRepository requirementAttachmentDataRepository;
 
@@ -179,6 +182,9 @@ public class ProjectService {
         workItemMemberRepository.deleteForProject(p.getId());
         milestoneRepository.deleteByProjectId(p.getId());
         riskRepository.deleteByProjectId(p.getId());
+        workItemAttachmentDataRepository.deleteForProject(p.getId()); // before the attachment and work item rows it looks up
+        workItemAttachmentRepository.deleteForProject(p.getId());
+        buildRepository.deleteByProjectId(p.getId());
         workItemRepository.deleteByProjectId(p.getId());
         requirementAttachmentDataRepository.deleteForProject(p.getId()); // before the attachment and requirement rows it looks up
         requirementAttachmentRepository.deleteForProject(p.getId());

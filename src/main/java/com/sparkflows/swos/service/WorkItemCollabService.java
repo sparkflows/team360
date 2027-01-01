@@ -13,6 +13,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.server.ResponseStatusException;
 
 import java.math.BigDecimal;
@@ -38,6 +39,7 @@ public class WorkItemCollabService {
     private final WorkItemRepository workItemRepository;
     private final WorkItemCommentRepository commentRepository;
     private final com.sparkflows.swos.repository.NotificationRepository notificationRepository;
+    private final WorkItemAttachmentService attachments;
     private final WorkItemTimeEntryRepository timeRepository;
     private final ProjectActivityService activityService;
     private final NotificationService notifications;
@@ -47,11 +49,14 @@ public class WorkItemCollabService {
     // ---------- comments ----------
 
     public List<WorkItemComment> comments(String itemIdOrCode) {
-        return commentRepository.findByWorkItemIdOrderByCreatedAtAsc(workItemService.findById(itemIdOrCode).getId());
+        List<WorkItemComment> list = commentRepository.findByWorkItemIdOrderByCreatedAtAsc(workItemService.findById(itemIdOrCode).getId());
+        attachments.fillIn(list);
+        return list;
     }
 
+    /** The comment and its files are saved together or not at all. */
     @Transactional
-    public WorkItemComment addComment(String itemIdOrCode, String body, Optional<User> author) {
+    public WorkItemComment addComment(String itemIdOrCode, String body, List<MultipartFile> files, Optional<User> author) {
         WorkItem item = workItemService.findById(itemIdOrCode);
         String text = body == null ? "" : body.strip();
         if (text.isEmpty()) bad("Comment can't be empty");
@@ -62,10 +67,10 @@ public class WorkItemCollabService {
         c.setBody(text);
         c.setCreatedAt(LocalDateTime.now());
         WorkItemComment saved = commentRepository.save(c);
-        String preview = text.length() > 120 ? text.substring(0, 117) + "..." : text;
+        saved.setFiles(attachments.store(item, files, saved.getId(), author));
         activityService.record(item.getProjectId(), "WORK_ITEM_COMMENTED", item.getId(),
                 (c.getAuthorName() != null ? c.getAuthorName() : "Someone") + " commented on " + item.getCode(),
-                Map.of("comment", preview, "workItem", Map.of("code", item.getCode())));
+                Map.of("comment", CommentText.preview(text), "workItem", Map.of("code", item.getCode())));
         notifications.commented(item, saved);
         return saved;
     }
@@ -79,6 +84,7 @@ public class WorkItemCollabService {
                 .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Comment not found"));
         requireOwner(c.getAuthorId(), caller, "comments");
         notificationRepository.deleteByCommentId(c.getId());
+        attachments.deleteForComment(c.getId());
         commentRepository.delete(c);
     }
 

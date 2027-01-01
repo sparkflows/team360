@@ -75,7 +75,7 @@ function progress(a: ProjectActivityEntry): Partial<FeedItem> {
 }
 
 export function toFeedItem(a: ProjectActivityEntry): FeedItem {
-  const base = { key: a.id, at: a.at, title: a.summary, isExpense: a.type.startsWith('EXPENSE_'), isProject: a.type.startsWith('PROJECT_') || a.type.startsWith('REQUIREMENT_') || a.type.startsWith('WORK_ITEM_') };
+  const base = { key: a.id, at: a.at, title: a.summary, isExpense: a.type.startsWith('EXPENSE_'), isProject: a.type.startsWith('PROJECT_') || a.type.startsWith('REQUIREMENT_') || a.type.startsWith('WORK_ITEM_') || a.type.startsWith('BUILD_') };
   switch (a.type) {
     case 'PROJECT_CREATED': {
       const snap = (a.details as any)?.project ?? {};
@@ -145,10 +145,18 @@ export function toFeedItem(a: ProjectActivityEntry): FeedItem {
       return { ...base, icon: 'pi-arrow-right-arrow-left', tone: 'edit' };
     case 'WORK_ITEM_DELETED':
       return { ...base, icon: 'pi-trash', tone: 'delete' };
+    case 'WORK_ITEM_ATTACHMENT_ADDED':
     case 'REQUIREMENT_ATTACHMENT_ADDED':
       return { ...base, icon: 'pi-paperclip', tone: 'add', detail: ((a.details as any)?.files ?? []).join(', ') || undefined };
+    case 'WORK_ITEM_ATTACHMENT_REMOVED':
     case 'REQUIREMENT_ATTACHMENT_REMOVED':
       return { ...base, icon: 'pi-paperclip', tone: 'delete' };
+    case 'BUILD_CREATED':
+      return { ...base, icon: 'pi-box', tone: 'add' };
+    case 'BUILD_UPDATED':
+      return { ...base, icon: 'pi-box', tone: 'edit', changes: changeList(a) };
+    case 'BUILD_DELETED':
+      return { ...base, icon: 'pi-box', tone: 'delete' };
     case 'REQUIREMENT_MOVED':
       return { ...base, icon: 'pi-file-export', tone: 'edit' };
     case 'REQUIREMENT_DELETED':

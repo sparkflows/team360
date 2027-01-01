@@ -37,6 +37,9 @@ export interface WorkItem {
   loggedHours?: number | null;
   /** Read-only here: set through the project milestones API. */
   milestoneId?: string | null;
+  /** Read-only: set when a bug is logged on a build. */
+  reporterName?: string | null;
+  foundInBuildId?: string | null;
   startDate?: string | null;   // yyyy-MM-dd, optional planned start
   dueDate?: string | null;     // yyyy-MM-dd
   createdAt?: string;
@@ -46,6 +49,7 @@ export interface WorkItem {
 
 export interface WorkItemComment {
   id: string; workItemId: string; authorId: string | null; authorName: string | null; body: string; createdAt: string;
+  files: WorkItemAttachment[];
 }
 /** Someone on a work item's team: role Assignee | Member | Logged time (logged without joining). */
 export interface WorkItemPerson {
@@ -82,6 +86,12 @@ export interface EstimationRound {
 export interface EstimationSummary { workItemId: string; votes: number; revealed: boolean; acceptedHours: number | null; }
 
 export interface WorkItemOptions { types: string[]; statuses: WorkItemStatus[]; }
+
+/** A file on a work item (metadata only; fetch the bytes with attachmentBlob). */
+export interface WorkItemAttachment {
+  id: string; workItemId: string; fileName: string; contentType: string; sizeBytes: number;
+  uploadedById: string | null; uploadedByName: string | null; createdAt: string;
+}
 
 @Injectable({ providedIn: 'root' })
 export class WorkItemsService {
@@ -188,7 +198,13 @@ export class WorkItemsService {
     return firstValueFrom(this.http.get<WorkItemComment[]>(`${API}/${id}/comments`));
   }
 
-  addComment(id: string, body: string): Promise<WorkItemComment> {
+  addComment(id: string, body: string, files: File[] = []): Promise<WorkItemComment> {
+    if (files.length) {
+      const form = new FormData();
+      form.append('body', body);
+      files.forEach(f => form.append('files', f, f.name));
+      return firstValueFrom(this.http.post<WorkItemComment>(`${API}/${id}/comments`, form));
+    }
     return firstValueFrom(this.http.post<WorkItemComment>(`${API}/${id}/comments`, { body }));
   }
 
@@ -203,6 +219,24 @@ export class WorkItemsService {
   /** Adds someone (no userId = me, i.e. Join). */
   addMember(id: string, userId?: string): Promise<WorkItemTeam> { return firstValueFrom(this.http.post<WorkItemTeam>(`${API}/${id}/members`, userId ? { userId } : {})); }
   removeMember(id: string, userId: string): Promise<WorkItemTeam> { return firstValueFrom(this.http.delete<WorkItemTeam>(`${API}/${id}/members/${userId}`)); }
+
+  // ---------- attachments (same methods as RequirementsService: see AttachmentStore) ----------
+
+  attachments(id: string): Promise<WorkItemAttachment[]> {
+    return firstValueFrom(this.http.get<WorkItemAttachment[]>(`${API}/${encodeURIComponent(id)}/attachments`));
+  }
+  /** Uploads all files in one request; the server stores all or none. */
+  uploadAttachments(id: string, files: File[]): Promise<WorkItemAttachment[]> {
+    const form = new FormData();
+    files.forEach(f => form.append('files', f, f.name));
+    return firstValueFrom(this.http.post<WorkItemAttachment[]>(`${API}/${encodeURIComponent(id)}/attachments`, form));
+  }
+  attachmentBlob(id: string, attachmentId: string): Promise<Blob> {
+    return firstValueFrom(this.http.get(`${API}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`, { responseType: 'blob' }));
+  }
+  async deleteAttachment(id: string, attachmentId: string): Promise<void> {
+    await firstValueFrom(this.http.delete(`${API}/${encodeURIComponent(id)}/attachments/${encodeURIComponent(attachmentId)}`));
+  }
 
   timeEntries(id: string): Promise<WorkItemTimeEntry[]> {
     return firstValueFrom(this.http.get<WorkItemTimeEntry[]>(`${API}/${id}/time-entries`));

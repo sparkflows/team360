@@ -45,6 +45,8 @@ public class WorkItemService {
     private final com.sparkflows.swos.repository.WorkItemEstimateVoteRepository voteRepository;
     private final com.sparkflows.swos.repository.WorkItemEstimationRoundRepository roundRepository;
     private final com.sparkflows.swos.repository.AppSettingRepository appSettingRepository;
+    private final com.sparkflows.swos.repository.WorkItemAttachmentRepository attachmentRepository;
+    private final com.sparkflows.swos.repository.WorkItemAttachmentDataRepository attachmentDataRepository;
 
     // ---------- reads ----------
 
@@ -108,11 +110,26 @@ public class WorkItemService {
         return create(payload, true);
     }
 
+    /** Only for BuildService: a bug found while testing a build (which must be in the payload's project). */
+    @Transactional
+    public WorkItem createBug(WorkItem payload, String buildId, Optional<User> reporter) {
+        WorkItem saved = create(payload, false);
+        saved.setFoundInBuildId(buildId);
+        reporter.ifPresent(u -> {
+            saved.setReporterId(u.getId());
+            saved.setReporterName(com.sparkflows.swos.security.CurrentUserResolver.displayName(u));
+        });
+        return workItemRepository.save(saved);
+    }
+
     private WorkItem create(WorkItem payload, boolean general) {
         payload.setId(null);
         payload.setGeneral(general ? Boolean.TRUE : null);
         payload.setAreaId(null);   // managed by the company tracker
         payload.setPlanWeek(null);
+        payload.setReporterId(null);   // set by createBug, never by the client
+        payload.setReporterName(null);
+        payload.setFoundInBuildId(null);
         if (payload.getStatus() == null || payload.getStatus().isBlank()) payload.setStatus("To Do");
         Project project = resolveProject(payload.getProjectId());
         if (!general && isGeneralProject(project.getId())) bad("The General Activities project only holds general activities; add them in Administration → General Activities");
@@ -169,8 +186,11 @@ public class WorkItemService {
         existing.setStartDate(payload.getStartDate());
         existing.setDueDate(payload.getDueDate());
         // milestoneId isn't part of the full replacement (it's managed by the milestones API), but a milestone
-        // belongs to one project, so moving the item drops the link.
-        if (!project.getId().equals(oldProjectId)) existing.setMilestoneId(null);
+        // belongs to one project, so moving the item drops the link. Same for the build a bug was found in.
+        if (!project.getId().equals(oldProjectId)) {
+            existing.setMilestoneId(null);
+            existing.setFoundInBuildId(null);
+        }
         return saveChanges(existing, beforeKeys, beforeDisplay, oldProjectId, project);
     }
 
@@ -300,6 +320,8 @@ public class WorkItemService {
         dependencyRepository.deleteForItem(existing.getId());
         voteRepository.deleteByWorkItemId(existing.getId());
         roundRepository.deleteById(existing.getId());
+        attachmentDataRepository.deleteForWorkItem(existing.getId()); // before the attachment rows it looks up
+        attachmentRepository.deleteForWorkItem(existing.getId());
         workItemRepository.delete(existing);
         activityService.record(existing.getProjectId(), "WORK_ITEM_DELETED", existing.getId(),
                 "Deleted " + existing.getType().toLowerCase() + " " + existing.getCode() + ": " + existing.getTitle(),

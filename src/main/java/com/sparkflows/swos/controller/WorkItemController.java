@@ -213,7 +213,15 @@ public class WorkItemController {
     @RequiresPermission(module = {"Work Items", "My Work"}, action = "view")
     @PostMapping("/{id}/comments")
     public ResponseEntity<WorkItemComment> addComment(@PathVariable String id, @RequestBody Map<String, String> body, HttpServletRequest req) {
-        return ResponseEntity.ok(collabService.addComment(id, body.get("body"), currentUser.resolve(req)));
+        return ResponseEntity.ok(collabService.addComment(id, body.get("body"), List.of(), currentUser.resolve(req)));
+    }
+
+    /** The same with files: multipart/form-data with "body" and "files". Commenting is enough; no edit permission needed. */
+    @RequiresPermission(module = {"Work Items", "My Work"}, action = "view")
+    @PostMapping(value = "/{id}/comments", consumes = org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE)
+    public ResponseEntity<WorkItemComment> addCommentWithFiles(@PathVariable String id, @RequestParam(required = false) String body,
+            @RequestParam(value = "files", required = false) List<org.springframework.web.multipart.MultipartFile> files, HttpServletRequest req) {
+        return ResponseEntity.ok(collabService.addComment(id, body, files, currentUser.resolve(req)));
     }
 
     @RequiresPermission(module = {"Work Items", "My Work"}, action = "view")

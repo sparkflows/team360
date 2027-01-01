@@ -5,12 +5,15 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
+import java.util.Collection;
 import java.util.List;
 
 public interface RequirementAttachmentRepository extends JpaRepository<RequirementAttachment, String> {
-    List<RequirementAttachment> findByRequirementIdOrderByCreatedAtAsc(String requirementId);
+    // The requirement's own files, without those posted in comments.
+    List<RequirementAttachment> findByRequirementIdAndCommentIdIsNullOrderByCreatedAtAsc(String requirementId);
 
-    long countByRequirementId(String requirementId);
+    List<RequirementAttachment> findByCommentIdInOrderByCreatedAtAsc(Collection<String> commentIds);
+    long countByRequirementIdAndCommentIdIsNull(String requirementId);
 
     @Modifying
     @Query("delete from RequirementAttachment a where a.requirementId = :requirementId")

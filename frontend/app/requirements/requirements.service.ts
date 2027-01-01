@@ -108,7 +108,7 @@ export interface AiExtraction {
   outputTokens: number;
 }
 
-export interface RequirementComment { id: string; authorId: string | null; authorName: string | null; body: string; createdAt: string; }
+export interface RequirementComment { id: string; authorId: string | null; authorName: string | null; body: string; createdAt: string; files: RequirementAttachment[]; }
 
 @Injectable({ providedIn: 'root' })
 export class RequirementsService {
@@ -189,7 +189,13 @@ export class RequirementsService {
     return firstValueFrom(this.http.get<RequirementComment[]>(`${API}/${encodeURIComponent(id)}/comments`));
   }
 
-  addComment(id: string, body: string): Promise<RequirementComment> {
+  addComment(id: string, body: string, files: File[] = []): Promise<RequirementComment> {
+    if (files.length) {
+      const form = new FormData();
+      form.append('body', body);
+      files.forEach(f => form.append('files', f, f.name));
+      return firstValueFrom(this.http.post<RequirementComment>(`${API}/${encodeURIComponent(id)}/comments`, form));
+    }
     return firstValueFrom(this.http.post<RequirementComment>(`${API}/${encodeURIComponent(id)}/comments`, { body }));
   }
 

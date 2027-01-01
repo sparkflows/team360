@@ -2,6 +2,7 @@ import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
+import { MdTextPipe } from '../../components/markdown/md-text.pipe';
 import { WorkItemComment, WorkItemStatus, WorkItemsService } from '../../work-items/work-items.service';
 import { MyWorkItem, MyWorkService } from '../my-work.service';
 import * as F from '../my-work-format';
@@ -13,7 +14,7 @@ import * as F from '../my-work-format';
 @Component({
   selector: 'app-blocked',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [MdTextPipe, CommonModule, FormsModule, RouterModule],
   templateUrl: './blocked.component.html',
   styleUrls: ['./blocked.component.scss']
 })

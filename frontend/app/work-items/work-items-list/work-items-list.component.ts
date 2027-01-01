@@ -1,4 +1,4 @@
-import { ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectorRef, Component, OnInit, inject, viewChild } from '@angular/core';
 import { HmPipe } from '../../components/hm/hm.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -13,6 +13,7 @@ import {
   WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WorkItem, WorkItemPriority, WorkItemStatus, WorkItemsService
 } from '../work-items.service';
 import { MarkdownEditorComponent } from '../../components/markdown/markdown-editor.component';
+import { ReqAttachmentsComponent } from '../../requirements/attachments/req-attachments.component';
 import { environment } from '../../../environments/environment';
 
 import { AuthService } from '../../auth/auth.service';
@@ -59,13 +60,15 @@ interface FormModel {
 @Component({
   selector: 'app-work-items-list',
   standalone: true,
-  imports: [HmPipe, CommonModule, FormsModule, RouterModule, MarkdownEditorComponent],
+  imports: [HmPipe, CommonModule, FormsModule, RouterModule, MarkdownEditorComponent, ReqAttachmentsComponent],
   templateUrl: './work-items-list.component.html',
   styleUrls: ['./work-items-list.component.scss']
 })
 export class WorkItemsListComponent implements OnInit {
   readonly auth = inject(AuthService);
-  private workItemsService = inject(WorkItemsService);
+  protected workItemsService = inject(WorkItemsService);
+  /** The form's files: uploaded after the item itself is saved. */
+  private files = viewChild(ReqAttachmentsComponent);
   /** The app is zoneless: plain fields changed after an await/timer don't re-render unless we say so. */
   private cdr = inject(ChangeDetectorRef);
   private projectsService = inject(ProjectsService);
@@ -331,12 +334,20 @@ export class WorkItemsListComponent implements OnInit {
     this.saving = true;
     this.formError = null;
     try {
+      let saved: WorkItem;
       if (this.editing?.id) {
-        const saved = await this.workItemsService.update(this.editing.id, this.payload());
+        saved = await this.workItemsService.update(this.editing.id, this.payload());
         this.items = this.items.map(w => w.id === saved.id ? saved : w);
       } else {
-        const saved = await this.workItemsService.create(this.payload());
+        saved = await this.workItemsService.create(this.payload());
         this.items = [saved, ...this.items];
+      }
+      const filesError = this.files()?.hasChanges() ? await this.files()!.commit(saved.id!) : null;
+      if (filesError) {
+        // It exists now, so saving again must update it and retry the files, not create it twice.
+        this.editing = saved;
+        this.formError = `${saved.code} was saved, but its files were not: ${filesError}`;
+        return;
       }
       this.closeForm();
     } catch (err) {

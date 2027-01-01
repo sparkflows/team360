@@ -1,0 +1,92 @@
+@if (loading()) { <div class="state"><i class="pi pi-spin pi-spinner"></i> Loading build…</div> }
+@if (loadError()) { <div class="state">{{ loadError() }} <a routerLink="/work-items/builds">Back to builds</a></div> }
+
+@if (build(); as b) {
+  <div class="crumbs"><a routerLink="/work-items/builds">Builds &amp; Bugs</a> / {{ b.version }}</div>
+  <div class="head">
+    <div>
+      <h1>{{ b.version }}</h1>
+      <div class="meta">
+        <a [routerLink]="['/projects', b.projectCode]">{{ b.projectName }}</a>
+        @if (b.environment) { <span>{{ b.environment }}</span> }
+        @if (b.sourceRef) { <span>{{ b.sourceRef }}</span> }
+        <span>Added {{ b.createdAt | date:'mediumDate' }}{{ b.createdByName ? ' by ' + b.createdByName : '' }}</span>
+      </div>
+    </div>
+    <div class="actions">
+      @if (auth.can('Work Items', 'create') && bugs().length) { <button class="btn primary" (click)="jumpToForm()"><i class="pi pi-plus"></i> Add bug</button> }
+      @if (auth.can('Work Items', 'edit')) {
+        <select [ngModel]="b.status" (ngModelChange)="setStatus($event)" [disabled]="busy()" aria-label="Build status">
+          @for (s of statuses; track s) { <option [value]="s">{{ s }}</option> }
+        </select>
+        <button class="btn" (click)="edit()" [disabled]="busy() || editing()"><i class="pi pi-pencil"></i> Edit</button>
+      } @else { <span class="pill" [ngClass]="b.status">{{ b.status }}</span> }
+      @if (auth.can('Work Items', 'delete')) { <button class="btn danger" (click)="remove()" [disabled]="busy()" title="Delete build" aria-label="Delete build"><i class="pi pi-trash"></i></button> }
+    </div>
+  </div>
+
+  @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
+
+  @if (editing()) {
+    <form class="panel" (ngSubmit)="saveEdit()">
+      <h2>Edit build</h2>
+      <app-build-form [(value)]="form"></app-build-form>
+      <div class="foot">
+        <button type="submit" class="btn primary" [disabled]="busy()">Save</button>
+        <button type="button" class="btn" (click)="editing.set(false)" [disabled]="busy()">Cancel</button>
+      </div>
+    </form>
+  } @else if (b.notes) { <div class="panel"><h2>Notes</h2><p class="notes">{{ b.notes }}</p></div> }
+
+  <h2>{{ bugs().length }} {{ bugs().length === 1 ? 'bug' : 'bugs' }}{{ bugs().length ? ', ' + openCount() + ' open' : '' }}</h2>
+  @for (g of bugs(); track g.id) {
+    <article class="post">
+      <header>
+        <strong>{{ g.reporterName || 'Someone' }}</strong>
+        <span class="muted">{{ g.createdAt | date:'MMM d, h:mm a' }}</span>
+        <span class="right">
+          <span class="pill" [ngClass]="g.priority">{{ g.priority }}</span>
+          <span class="pill" [ngClass]="g.status">{{ g.status }}</span>
+          <span class="muted">{{ g.assigneeName || 'Unassigned' }}</span>
+        </span>
+      </header>
+      <div class="body">
+        <h3>{{ g.title }} <a [routerLink]="['/work-items/item', g.code]">{{ g.code }}</a></h3>
+        @if (g.attachments.length) {
+          @defer (on viewport) { <app-item-body [itemId]="g.id" [text]="g.description" [files]="g.attachments"></app-item-body> }
+          @placeholder {
+            <div class="files-wait">
+              @if (g.description) { <app-markdown-view [text]="g.description"></app-markdown-view> }
+              {{ g.attachments.length }} {{ g.attachments.length === 1 ? 'file' : 'files' }}
+            </div>
+          }
+        } @else if (g.description) { <app-markdown-view [text]="g.description"></app-markdown-view> }
+      </div>
+    </article>
+  }
+
+  @if (auth.can('Work Items', 'create')) {
+    <form class="panel next" (ngSubmit)="addBug()" (keydown)="onKey($event)">
+      <h2>{{ bugs().length ? 'Add another bug' : 'Add the first bug' }}</h2>
+      @if (bugError()) { <div class="err" role="alert">{{ bugError() }}</div> }
+      <label><span>Title <b>*</b></span>
+        <input #titleInput type="text" name="title" maxlength="200" placeholder="What went wrong?" autocomplete="off"
+               [ngModel]="title()" (ngModelChange)="title.set($event)" [disabled]="saving()" /></label>
+      <div class="field"><label for="bug-desc">Description</label>
+        <app-markdown-editor name="description" inputId="bug-desc" [minHeight]="120" [attachments]="files"
+                             placeholder="Steps, what you expected, what happened. Paste screenshots right here."
+                             [ngModel]="description()" (ngModelChange)="description.set($event)" [disabled]="saving()"></app-markdown-editor></div>
+      <div class="prios" role="group" aria-label="Priority">Priority
+        @for (p of priorities; track p.value) {
+          <button type="button" [class.on]="priority() === p.value" [attr.aria-pressed]="priority() === p.value" (click)="priority.set(p.value)">{{ p.label }}</button>
+        }
+      </div>
+      <app-req-attachments #files mode="staged" noun="bug"></app-req-attachments>
+      <div class="foot">
+        <button type="submit" class="btn primary" [disabled]="saving()">{{ saving() ? 'Saving…' : 'Save bug' }}</button>
+        <span class="hint">Ctrl/⌘ + Enter</span>
+        @if (lastSaved(); as s) { <span class="ok" role="status">Saved <a [routerLink]="['/work-items/item', s.code]">{{ s.code }}</a></span> }
+      </div>
+    </form>
+  }
+}

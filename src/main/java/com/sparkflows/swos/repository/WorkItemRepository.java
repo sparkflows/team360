@@ -22,6 +22,13 @@ public interface WorkItemRepository extends JpaRepository<WorkItem, String> {
     @Query("update WorkItem w set w.requirementId = null, w.requirementCode = null where w.requirementId = :requirementId")
     int unlinkRequirement(String requirementId);
 
+    List<WorkItem> findByFoundInBuildIdIn(java.util.Collection<String> buildIds);
+
+    /** Deleting a build keeps its bugs but unlinks them. */
+    @Modifying
+    @Query("update WorkItem w set w.foundInBuildId = null where w.foundInBuildId = :buildId")
+    int unlinkBuild(String buildId);
+
     java.util.List<WorkItem> findByPlanWeekIsNotNull();
     long countByAreaId(String areaId);
 }

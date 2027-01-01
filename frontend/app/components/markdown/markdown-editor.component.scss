@@ -23,6 +23,7 @@
 .body { padding: 8px; }
 textarea { display: block; width: 100%; box-sizing: border-box; min-height: 200px; resize: vertical; padding: 10px 12px; border: 1px solid #e2e8f0;
   border-radius: 6px; font: inherit; font-size: 14px; line-height: 1.55; color: #0f172a; background: #fff;
+  &[hidden] { display: none; }
   &:focus { outline: none; border-color: #c7d2fe; }
   &::placeholder { color: #94a3b8; }
   &:disabled { background: #f8fafc; } }

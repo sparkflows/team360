@@ -1,6 +1,15 @@
-import { Component, ElementRef, forwardRef, input, output, signal, viewChild } from '@angular/core';
+import { Component, ElementRef, Signal, forwardRef, input, signal, viewChild } from '@angular/core';
 import { ControlValueAccessor, NG_VALUE_ACCESSOR } from '@angular/forms';
+import { attachmentImage } from './markdown';
 import { MarkdownViewComponent } from './markdown-view.component';
+
+/** Keeps the files added to the text (the form's attachments component). */
+export interface EditorFiles {
+  /** Images that can be shown in the text: file name -> object URL. */
+  images: Signal<ReadonlyMap<string, string>>;
+  /** Takes the files it can and returns them under their final, unique names. */
+  stage(files: File[]): File[];
+}
 
 interface Tool { id: string; title: string; path: string; run: () => void; }
 
@@ -15,8 +24,8 @@ const LIST_MARK = /^(\s*)(?:([-*+]) \[[ xX]\] |([-*+]) |(\d+)([.)]) )/;
  * Works with [(ngModel)] / formControl. Edits go through execCommand('insertText') so the browser's undo
  * (Ctrl/Cmd+Z and the toolbar's undo) still works after toolbar actions.
  *
- * With [allowFiles]="true" it shows a "Paste, drop, or click to add files" footer and emits picked or dropped
- * files through (files); pasted screenshots are left to the page (the attachments component listens for them).
+ * With [attachments] set, files can be pasted, dropped or picked: they're handed to that component, and images also
+ * go into the text at the caret, like on GitHub.
  */
 @Component({
   selector: 'app-markdown-editor',
@@ -30,10 +39,9 @@ export class MarkdownEditorComponent implements ControlValueAccessor {
   placeholder = input('Type your description here…');
   inputId = input<string | null>(null);
   maxLength = input<number | null>(null);
-  allowFiles = input(false);
+  attachments = input<EditorFiles | null>(null);
   /** Height of the writing area (and the preview), in px. */
   minHeight = input(200);
-  files = output<File[]>();
 
   tab = signal<'write' | 'preview'>('write');
   value = signal('');
@@ -131,7 +139,8 @@ export class MarkdownEditorComponent implements ControlValueAccessor {
     const ta = this.ta().nativeElement;
     ta.focus();
     ta.setSelectionRange(start, end);
-    const ok = text ? document.execCommand('insertText', false, text) : (start === end || document.execCommand('delete'));
+    // Still hidden when files are dropped on the preview: it can't take focus, and execCommand would edit another field.
+    const ok = document.activeElement !== ta ? false : text ? document.execCommand('insertText', false, text) : (start === end || document.execCommand('delete'));
     if (!ok) {
       ta.setRangeText(text, start, end, 'end');
       ta.dispatchEvent(new Event('input', { bubbles: true }));
@@ -203,19 +212,42 @@ export class MarkdownEditorComponent implements ControlValueAccessor {
     const el = ev.target as HTMLInputElement;
     const list = Array.from(el.files ?? []);
     el.value = '';
-    if (list.length) this.files.emit(list);
+    this.addFiles(list);
   }
 
   onDragOver(ev: DragEvent) {
-    if (!this.allowFiles() || !ev.dataTransfer?.types.includes('Files')) return;
+    if (!this.attachments() || this.disabled() || !ev.dataTransfer?.types.includes('Files')) return;
     ev.preventDefault();
     this.dragOver.set(true);
   }
 
   onDrop(ev: DragEvent) {
-    if (!this.allowFiles() || !ev.dataTransfer?.files.length) return;
+    if (!this.attachments() || this.disabled() || !ev.dataTransfer?.files.length) return;
     ev.preventDefault();
     this.dragOver.set(false);
-    this.files.emit(Array.from(ev.dataTransfer.files));
+    this.addFiles(Array.from(ev.dataTransfer.files));
+  }
+
+  /** Text wins when the clipboard has both (Excel and Word add a picture of the copied cells or text). */
+  onPaste(ev: ClipboardEvent) {
+    const list = Array.from(ev.clipboardData?.files ?? []);
+    if (!this.attachments() || !list.length || ev.clipboardData?.types.includes('text/plain')) return;
+    ev.preventDefault();   // also tells the attachments component's page-wide paste listener to leave it
+    this.addFiles(list);
+  }
+
+  private addFiles(list: File[]) {
+    const target = this.attachments();
+    if (!target || !list.length) return;
+    const added = target.stage(list);
+    const shown = target.images();
+    const lines = added.filter(f => shown.has(f.name)).map(f => attachmentImage(f.name));
+    if (!lines.length) return;
+    this.tab.set('write');
+    const { selectionStart: s, selectionEnd: e, value } = this.ta().nativeElement;
+    // On a line of its own, unless the caret is on an empty line or right after a list marker.
+    const before = value.slice(value.lastIndexOf('\n', s - 1) + 1, s);
+    const text = (before.replace(LIST_MARK, '').trim() ? '\n' : '') + lines.join('\n') + '\n';
+    this.replace(s, e, text, text.length, text.length);
   }
 }

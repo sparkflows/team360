@@ -7,7 +7,7 @@ import { ActivatedRoute, RouterModule } from '@angular/router';
 import { AuthService, CurrentUser } from '../../auth/auth.service';
 import { Project, ProjectsService } from '../../projects/projects.service';
 import { EstimationRound, EstimationSummary, WorkItem, WorkItemsService } from '../work-items.service';
-import { MarkdownViewComponent } from '../../components/markdown/markdown-view.component';
+import { ItemBodyComponent } from '../item-body.component';
 import { HOUR_CARDS, accuracy, needsEstimate, openEstimatedHours } from './estimation-math';
 
 type Queue = 'needs' | 'voting' | 'all';
@@ -19,7 +19,7 @@ type Queue = 'needs' | 'voting' | 'all';
 @Component({
   selector: 'app-estimation',
   standalone: true,
-  imports: [HmPipe, CommonModule, FormsModule, RouterModule, MarkdownViewComponent],
+  imports: [HmPipe, CommonModule, FormsModule, RouterModule, ItemBodyComponent],
   templateUrl: './estimation.component.html',
   styleUrls: ['./estimation.component.scss']
 })

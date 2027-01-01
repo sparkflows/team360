@@ -1,4 +1,4 @@
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { Component, OnInit, computed, inject, signal, viewChild } from '@angular/core';
 import { HmPipe } from '../../components/hm/hm.pipe';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
@@ -11,6 +11,8 @@ import { WORK_ITEM_PRIORITIES, WORK_ITEM_STATUSES, WorkItem, WorkItemPriority, W
 import { remainingHours, workload } from '../bulk-assign/bulk-assign.component';
 import { parseBreakdown } from './breakdown';
 import { MarkdownEditorComponent } from '../../components/markdown/markdown-editor.component';
+import { ReqAttachmentsComponent } from '../../requirements/attachments/req-attachments.component';
+import { AuthService } from '../../auth/auth.service';
 import { environment } from '../../../environments/environment';
 
 type Mode = 'single' | 'batch';
@@ -23,12 +25,15 @@ type Mode = 'single' | 'batch';
 @Component({
   selector: 'app-authoring',
   standalone: true,
-  imports: [HmPipe, CommonModule, FormsModule, RouterModule, MarkdownEditorComponent],
+  imports: [HmPipe, CommonModule, FormsModule, RouterModule, MarkdownEditorComponent, ReqAttachmentsComponent],
   templateUrl: './authoring.component.html',
   styleUrls: ['./authoring.component.scss']
 })
 export class AuthoringComponent implements OnInit {
-  private workItemsService = inject(WorkItemsService);
+  readonly auth = inject(AuthService);
+  protected workItemsService = inject(WorkItemsService);
+  /** Uploaded after the item itself is created. */
+  private files = viewChild(ReqAttachmentsComponent);
   private projectsService = inject(ProjectsService);
   private requirementsService = inject(RequirementsService);
   private http = inject(HttpClient);
@@ -168,6 +173,8 @@ export class AuthoringComponent implements OnInit {
         estimateHours: est == null || (est as any) === '' ? null : Number(est),
         startDate: this.startDate() || null, dueDate: this.dueDate() || null
       } as WorkItem);
+      const filesError = this.files()?.hasChanges() ? await this.files()!.commit(w.id!) : null;
+      const filesNote = filesError ? `${w.code} was created, but its files were not uploaded: ${filesError}` : null;
       const failed: string[] = [];
       for (const b of this.blockers()) {
         try { await this.workItemsService.addDependency(b.id!, w.id!); }
@@ -175,11 +182,13 @@ export class AuthoringComponent implements OnInit {
       }
       this.items.update(list => [w, ...list]);
       if (andThen === 'open' && !failed.length) {
-        this.router.navigate(['/work-items/item', w.code]);
+        this.router.navigate(['/work-items/item', w.code], filesNote ? { state: { attachmentError: `${filesNote} Add them again below.` } } : {});
         return;
       }
       this.created.update(list => [w, ...list]);
       this.notice.set(`Created ${w.code}` + (failed.length ? `, but some "blocked by" links were refused: ${failed.join('; ')}` : ''));
+      if (filesNote) this.error.set(`${filesNote} Add them on its page.`);
+      this.files()?.clear();
       // Keep project / requirement / type / priority / assignee for the next one.
       this.title.set(''); this.description.set(''); this.estimate.set(null); this.startDate.set(''); this.dueDate.set('');
       this.status.set('To Do'); this.blockerIds.set([]); this.attempted.set(false);

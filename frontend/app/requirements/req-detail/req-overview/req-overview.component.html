@@ -2,7 +2,7 @@
   <div class="main">
     <section class="panel">
       <h3>Description</h3>
-      <app-markdown-view *ngIf="r.description" [text]="r.description"></app-markdown-view>
+      <app-markdown-view *ngIf="r.description" [text]="r.description" [images]="files.images()"></app-markdown-view>
       <p class="muted" *ngIf="!r.description">No description yet. <a [routerLink]="['/requirements', r.code, 'edit']">Add one</a></p>
     </section>
 
@@ -56,7 +56,7 @@
 
     <section class="panel">
       <h3>Attachments</h3>
-      <app-req-attachments mode="live" [requirementId]="r.id ?? null" [readonly]="!auth.can('Requirements', 'edit')"></app-req-attachments>
+      <app-req-attachments #files mode="live" [requirementId]="r.id ?? null" [readonly]="!auth.can('Requirements', 'edit')"></app-req-attachments>
     </section>
 
     <section class="panel" *ngIf="r.id">

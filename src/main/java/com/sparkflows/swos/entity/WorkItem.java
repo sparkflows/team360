@@ -11,7 +11,8 @@ import java.time.LocalDateTime;
 @Data
 @Table(name = "work_items", indexes = {
         @Index(name = "idx_work_items_project", columnList = "projectId"),
-        @Index(name = "idx_work_items_requirement", columnList = "requirementId")
+        @Index(name = "idx_work_items_requirement", columnList = "requirementId"),
+        @Index(name = "idx_work_items_build", columnList = "foundInBuildId")
 })
 public class WorkItem {
     @Id
@@ -56,6 +57,11 @@ public class WorkItem {
     /** Optional planned start; with dueDate it gives the item's bar on the timeline. */
     /** Milestone in the same project (set only via the milestones API; cleared when the item changes project). */
     private String milestoneId;
+
+    /** Who logged it and the build it was found in. Set only when a bug is logged on a build; see BuildService. */
+    private String reporterId;
+    private String reporterName;
+    private String foundInBuildId;
 
     /**
      * A standing non-project activity (meetings, team building, …) that anyone can log time against. Lives in the

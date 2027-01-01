@@ -4,6 +4,7 @@ import jakarta.persistence.*;
 import lombok.Data;
 
 import java.time.LocalDateTime;
+import java.util.List;
 
 /** A remark on a requirement. */
 @Entity
@@ -24,4 +25,8 @@ public class RequirementComment {
     private String body;
 
     private LocalDateTime createdAt;
+
+    /** Files posted with it; filled in by the service. */
+    @Transient
+    private List<RequirementAttachment> files = List.of();
 }

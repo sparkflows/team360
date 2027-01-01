@@ -66,3 +66,5 @@ table { width: 100%; border-collapse: collapse; font-size: 13px; margin-top: 12p
 .load { font-size: 13px; color: #475569; display: flex; flex-direction: column; gap: 4px; .big { font-size: 18px; font-weight: 700; color: #0f172a; }
   .after { color: #b45309; i { font-size: 10px; } .big { color: #b45309; } } }
 .link { display: inline-block; margin-top: 8px; font-size: 12px; color: #4f46e5; font-weight: 600; text-decoration: none; }
+
+[hidden] { display: none !important; }

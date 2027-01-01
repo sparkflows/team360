@@ -1,3 +1,4 @@
+import type { SavedFile } from '../requirements/attachments/req-attachments.component';
 import { Injectable, inject, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -88,8 +89,9 @@ export interface ProjectExpense {
 
 /** A comment on one of the project's requirements or work items; code, title and status are the commented thing's. */
 export interface ProjectComment {
-  id: string; on: 'requirement' | 'workItem'; code: string; title: string; status: string;
+  id: string; on: 'requirement' | 'workItem'; subjectId: string; code: string; title: string; status: string;
   authorId: string | null; authorName: string | null; body: string; createdAt: string;
+  files: SavedFile[];
 }
 
 @Injectable({ providedIn: 'root' })

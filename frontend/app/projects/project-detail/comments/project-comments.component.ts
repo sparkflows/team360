@@ -4,13 +4,17 @@ import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
 import { HttpErrorResponse } from '@angular/common/http';
 import { AuthService } from '../../../auth/auth.service';
+import { MarkdownViewComponent } from '../../../components/markdown/markdown-view.component';
+import { RequirementsService } from '../../../requirements/requirements.service';
+import { ItemBodyComponent } from '../../../work-items/item-body.component';
+import { WorkItemsService } from '../../../work-items/work-items.service';
 import { ProjectComment, ProjectsService } from '../../projects.service';
 
 /** Every comment on the project's requirements and work items, newest first, so leads can see what's going on. */
 @Component({
   selector: 'app-project-comments',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterModule],
+  imports: [CommonModule, FormsModule, RouterModule, ItemBodyComponent, MarkdownViewComponent],
   template: `
     <div class="mt-2 bg-white border border-slate-200 rounded-xl p-5 text-slate-800">
       <div class="flex flex-wrap items-center gap-2 mb-4 text-[12px]">
@@ -36,7 +40,10 @@ import { ProjectComment, ProjectsService } from '../../projects.service';
               <span class="px-1.5 py-0.5 rounded bg-slate-100 text-slate-600 text-[10px] font-bold">{{ c.status }}</span>
               <span class="ml-auto" [title]="c.createdAt | date:'full'">{{ c.createdAt | date:'MMM d, y, h:mm a' }}</span>
             </div>
-            <p class="m-0 mt-1 text-slate-700 whitespace-pre-wrap break-words">{{ c.body }}</p>
+            @if (c.files.length) {
+              @defer (on viewport) { <app-item-body class="mt-1" [store]="storeOf(c)" [itemId]="c.subjectId" [text]="c.body" [files]="c.files"></app-item-body> }
+              @placeholder { <div class="mt-1"><app-markdown-view [text]="c.body"></app-markdown-view></div> }
+            } @else { <app-markdown-view class="block mt-1" [text]="c.body"></app-markdown-view> }
           </li>
         } @empty { @if (!loading() && !error()) {
           <li class="py-6 text-[13px] text-slate-400">{{ all().length ? 'No comments match these filters.' : 'No comments yet. Comments added on this project\\'s requirements and work items show up here.' }}</li> } }
@@ -48,6 +55,8 @@ import { ProjectComment, ProjectsService } from '../../projects.service';
 export class ProjectCommentsComponent {
   private projects = inject(ProjectsService);
   private auth = inject(AuthService);
+  private requirements = inject(RequirementsService);
+  private workItems = inject(WorkItemsService);
 
   all = signal<ProjectComment[]>([]);
   loading = signal(false);
@@ -81,6 +90,7 @@ export class ProjectCommentsComponent {
     }
   }
 
+  storeOf(c: ProjectComment) { return c.on === 'requirement' ? this.requirements : this.workItems; }
   link(c: ProjectComment) { return c.on === 'requirement' ? ['/requirements', c.code] : ['/work-items/item', c.code]; }
   canOpen(c: ProjectComment) { return this.auth.canView(c.on === 'requirement' ? '/requirements' : '/work-items'); }
 }

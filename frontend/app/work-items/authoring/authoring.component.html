@@ -57,7 +57,8 @@
       </section>
 
       <!-- single item -->
-      <ng-container *ngIf="mode() === 'single'">
+      <!-- hidden rather than removed in the other mode, so files added to the description aren't lost -->
+      <div class="main" [hidden]="mode() !== 'single'">
         <section class="panel">
           <h3><span class="step">2</span> What needs doing</h3>
           <label class="field"><span>Title <span class="req">*</span></span>
@@ -68,8 +69,14 @@
           <div class="field">
             <label for="wi-desc">Description</label>
             <app-markdown-editor inputId="wi-desc" [ngModel]="description()" (ngModelChange)="description.set($event)"
+                                 [attachments]="auth.can('Work Items', 'edit') ? files : null"
                                  placeholder="Context, approach, links, edge cases… Markdown is supported."></app-markdown-editor>
             <span class="count">{{ description().length }} characters</span>
+          </div>
+          <div class="field" [hidden]="!auth.can('Work Items', 'edit')">
+            <span>Attachments</span>
+            <app-req-attachments #files mode="staged" [store]="workItemsService" noun="work item"
+                                 [readonly]="mode() !== 'single' || !auth.can('Work Items', 'edit')"></app-req-attachments>
           </div>
         </section>
 
@@ -117,7 +124,7 @@
           <button class="btn primary" (click)="createSingle('open')" [disabled]="saving()">
             <i class="pi" [ngClass]="saving() ? 'pi-spin pi-spinner' : 'pi-check'"></i> Create &amp; open</button>
         </div>
-      </ng-container>
+      </div>
 
       <!-- batch -->
       <ng-container *ngIf="mode() === 'batch'">
