@@ -20,7 +20,7 @@ export interface BuildInput { version: string; environment: string; sourceRef: s
 /** A bug found in a build: a work item, summarised. */
 export interface BuildBug {
   id: string; code: string; title: string; status: WorkItemStatus; priority: WorkItemPriority;
-  assigneeName: string | null; reporterName: string | null; createdAt: string;
+  assigneeId: string | null; assigneeName: string | null; reporterName: string | null; createdAt: string;
   description: string | null; attachments: WorkItemAttachment[];
 }
 
@@ -37,7 +37,10 @@ export class BuildsService {
     return firstValueFrom(this.http.patch<Build>(`${API}/${encodeURIComponent(id)}`, changes));
   }
   /** Its bugs are kept, without the link. */
-  async delete(id: string): Promise<void> { await firstValueFrom(this.http.delete(`${API}/${encodeURIComponent(id)}`)); }
+  /** withBugs: deletes its bugs too; otherwise they stay as work items. */
+  async delete(id: string, withBugs: boolean): Promise<void> {
+    await firstValueFrom(this.http.delete(`${API}/${encodeURIComponent(id)}`, { params: { withBugs } }));
+  }
 
   /** In the order they were logged. */
   bugs(id: string): Promise<BuildBug[]> { return firstValueFrom(this.http.get<BuildBug[]>(`${API}/${encodeURIComponent(id)}/bugs`)); }

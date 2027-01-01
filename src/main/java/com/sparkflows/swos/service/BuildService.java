@@ -43,7 +43,7 @@ public class BuildService {
                             String sourceRef, String notes, String status, String createdByName, LocalDateTime createdAt,
                             int bugs, int openBugs) {}
 
-    public record BugView(String id, String code, String title, String description, String status, String priority, String assigneeName,
+    public record BugView(String id, String code, String title, String description, String status, String priority, String assigneeId, String assigneeName,
                           String reporterName, LocalDateTime createdAt, List<WorkItemAttachment> attachments) {}
 
     // ---------- reads ----------
@@ -127,14 +127,17 @@ public class BuildService {
         return viewOf(saved);
     }
 
-    /** Its bugs stay as work items; they just lose the link. */
+    /** withBugs: its bugs are deleted too, all or nothing. Otherwise they stay as work items and just lose the link. */
     @Transactional
-    public void delete(String id) {
+    public void delete(String id, boolean withBugs) {
         Build b = find(id);
-        int kept = workItemRepository.unlinkBuild(b.getId());
+        List<String> bugIds = workItemRepository.findByFoundInBuildIdIn(List.of(b.getId())).stream().map(WorkItem::getId).toList();
+        if (withBugs) bugIds.forEach(workItemService::delete);
+        else workItemRepository.unlinkBuild(b.getId());
+        int n = bugIds.size();
         buildRepository.delete(b);
         activityService.record(b.getProjectId(), "BUILD_DELETED", b.getId(), "Deleted build " + label(b)
-                + (kept == 0 ? "" : " (kept its " + kept + (kept == 1 ? " bug)" : " bugs)")), Map.of("build", Map.of("version", b.getVersion())));
+                + (n == 0 ? "" : (withBugs ? " and its " : " (kept its ") + n + (n == 1 ? " bug" : " bugs") + (withBugs ? "" : ")")), Map.of("build", Map.of("version", b.getVersion())));
     }
 
     /** Logs a bug with its screenshots, all or nothing. */
@@ -213,7 +216,7 @@ public class BuildService {
     }
 
     private static BugView bug(WorkItem w, List<WorkItemAttachment> attachments) {
-        return new BugView(w.getId(), w.getCode(), w.getTitle(), w.getDescription(), w.getStatus(), w.getPriority(), w.getAssigneeName(), w.getReporterName(),
+        return new BugView(w.getId(), w.getCode(), w.getTitle(), w.getDescription(), w.getStatus(), w.getPriority(), w.getAssigneeId(), w.getAssigneeName(), w.getReporterName(),
                 w.getCreatedAt(), attachments);
     }
 

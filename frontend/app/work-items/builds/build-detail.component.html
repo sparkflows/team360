@@ -21,11 +21,31 @@
         </select>
         <button class="btn" (click)="edit()" [disabled]="busy() || editing()"><i class="pi pi-pencil"></i> Edit</button>
       } @else { <span class="pill" [ngClass]="b.status">{{ b.status }}</span> }
-      @if (auth.can('Work Items', 'delete')) { <button class="btn danger" (click)="remove()" [disabled]="busy()" title="Delete build" aria-label="Delete build"><i class="pi pi-trash"></i></button> }
+      @if (auth.can('Work Items', 'delete')) { <button class="btn danger" (click)="deleting.set(true)" [disabled]="busy() || deleting()" title="Delete build" aria-label="Delete build"><i class="pi pi-trash"></i></button> }
     </div>
   </div>
 
   @if (error()) { <div class="err" role="alert">{{ error() }}</div> }
+
+  @if (deleting()) {
+    <div class="panel ask" role="alertdialog" aria-labelledby="del-title">
+      <h2 id="del-title">Delete build {{ b.version }}?</h2>
+      @if (bugs().length) {
+        <p>It has {{ bugs().length }} {{ bugs().length === 1 ? 'bug' : 'bugs' }}. Deleting them also deletes their screenshots, comments and logged time. This can't be undone.</p>
+        <div class="foot">
+          <button type="button" class="btn danger" (click)="remove(true)" [disabled]="busy()">Delete build and {{ bugs().length === 1 ? 'its bug' : 'all ' + bugs().length + ' bugs' }}</button>
+          <button type="button" class="btn" (click)="remove(false)" [disabled]="busy()">Delete build only, keep bugs as work items</button>
+          <button type="button" class="btn" (click)="deleting.set(false)" [disabled]="busy()">Cancel</button>
+        </div>
+      } @else {
+        <p>This can't be undone.</p>
+        <div class="foot">
+          <button type="button" class="btn danger" (click)="remove(false)" [disabled]="busy()">Delete build</button>
+          <button type="button" class="btn" (click)="deleting.set(false)" [disabled]="busy()">Cancel</button>
+        </div>
+      }
+    </div>
+  }
 
   @if (editing()) {
     <form class="panel" (ngSubmit)="saveEdit()">
@@ -40,29 +60,7 @@
 
   <h2>{{ bugs().length }} {{ bugs().length === 1 ? 'bug' : 'bugs' }}{{ bugs().length ? ', ' + openCount() + ' open' : '' }}</h2>
   @for (g of bugs(); track g.id) {
-    <article class="post">
-      <header>
-        <strong>{{ g.reporterName || 'Someone' }}</strong>
-        <span class="muted">{{ g.createdAt | date:'MMM d, h:mm a' }}</span>
-        <span class="right">
-          <span class="pill" [ngClass]="g.priority">{{ g.priority }}</span>
-          <span class="pill" [ngClass]="g.status">{{ g.status }}</span>
-          <span class="muted">{{ g.assigneeName || 'Unassigned' }}</span>
-        </span>
-      </header>
-      <div class="body">
-        <h3>{{ g.title }} <a [routerLink]="['/work-items/item', g.code]">{{ g.code }}</a></h3>
-        @if (g.attachments.length) {
-          @defer (on viewport) { <app-item-body [itemId]="g.id" [text]="g.description" [files]="g.attachments"></app-item-body> }
-          @placeholder {
-            <div class="files-wait">
-              @if (g.description) { <app-markdown-view [text]="g.description"></app-markdown-view> }
-              {{ g.attachments.length }} {{ g.attachments.length === 1 ? 'file' : 'files' }}
-            </div>
-          }
-        } @else if (g.description) { <app-markdown-view [text]="g.description"></app-markdown-view> }
-      </div>
-    </article>
+    <app-build-bug [bug]="g" [users]="users()" (changed)="replaceBug($event)" (deleted)="dropBug($event)"></app-build-bug>
   }
 
   @if (auth.can('Work Items', 'create')) {

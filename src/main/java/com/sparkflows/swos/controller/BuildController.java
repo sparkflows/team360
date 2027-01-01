@@ -50,11 +50,11 @@ public class BuildController {
         return ResponseEntity.ok(buildService.update(id, body));
     }
 
-    /** Its bugs are kept, without the link. */
+    /** Its bugs are kept, without the link, unless ?withBugs=true. */
     @RequiresPermission(module = {"Work Items"}, action = "delete")
     @DeleteMapping("/{id}")
-    public ResponseEntity<Void> delete(@PathVariable String id) {
-        buildService.delete(id);
+    public ResponseEntity<Void> delete(@PathVariable String id, @RequestParam(defaultValue = "false") boolean withBugs) {
+        buildService.delete(id, withBugs);
         return ResponseEntity.noContent().build();
     }
 
